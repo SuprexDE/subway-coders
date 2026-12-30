@@ -28,6 +28,7 @@
         <toolWindow id="Subway Coders (Bottom)" anchor="bottom" icon="/icons/subway-coder-bottom.svg"
                     factoryClass="dev.suprex.subwaycoders.ui.SubwayCodersToolWindowFactory"/>
         <postStartupActivity implementation="dev.suprex.subwaycoders.claude.ClaudeNotifyStartup"/>
+        <nonProjectFileWritingAccessExtension implementation="dev.suprex.subwaycoders.config.ConfigWritingAccess"/>
         <notificationGroup id="Subway Coders" displayType="BALLOON"/>
         <statusBarWidgetFactory id="SubwayCodersWatchTime"
                                 implementation="dev.suprex.subwaycoders.stats.WatchTimeWidgetFactory"/>

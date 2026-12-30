@@ -2,6 +2,17 @@
 
 ## [Unreleased]
 
+### Fixed
+
+- Watch time was lost when a player was hidden, and time the computer spent asleep was counted.
+- Claude Code events no longer pull the focus into the Terminal when no player is open.
+- A mistake in `categories.json` no longer empties the players and resets their category. The last valid
+  config stays active and a notification shows where the problem is.
+- The category menu closes after picking an entry.
+- Editing `categories.json` no longer asks whether a non-project file may be changed.
+- YouTube `/live/` and `/v/` links are recognized, and other sites' links with a `v=` parameter are no
+  longer mistaken for YouTube.
+
 ## [1.3.1] - 2026-10-15
 
 ### Fixed

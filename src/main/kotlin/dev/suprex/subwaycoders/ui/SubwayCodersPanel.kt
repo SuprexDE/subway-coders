@@ -11,6 +11,7 @@ import com.intellij.openapi.actionSystem.AnAction
 import com.intellij.openapi.actionSystem.AnActionEvent
 import com.intellij.openapi.actionSystem.DataContext
 import com.intellij.openapi.actionSystem.DefaultActionGroup
+import com.intellij.openapi.actionSystem.KeepPopupOnPerform
 import com.intellij.openapi.actionSystem.ToggleAction
 import com.intellij.openapi.actionSystem.ex.ComboBoxAction
 import com.intellij.openapi.application.ApplicationManager
@@ -182,6 +183,8 @@ class SubwayCodersPanel(
     private fun hasCustomUrl() = config.customUrl.isNotBlank()
 
     private fun ensureValidCategory() {
+        // A broken config must not overwrite the saved choice; it is checked again once the file is fixed.
+        if (VideoConfigService.instance.error != null) return
         val names = categoryNames()
         if (config.categoryName !in names) {
             config.categoryName = names.firstOrNull().orEmpty()
@@ -209,6 +212,10 @@ class SubwayCodersPanel(
             DefaultActionGroup().apply {
                 for (name in categoryNames()) {
                     add(object : ToggleAction(name) {
+                        init {
+                            templatePresentation.keepPopupOnPerform = KeepPopupOnPerform.Never
+                        }
+
                         override fun isSelected(e: AnActionEvent) =
                             !config.doomscrollEnabled && !hasCustomUrl() && config.categoryName == name
 
@@ -219,6 +226,10 @@ class SubwayCodersPanel(
                 }
                 addSeparator()
                 add(object : ToggleAction("Doomscroll (YouTube Shorts)", null, AllIcons.Actions.MoveDown) {
+                    init {
+                        templatePresentation.keepPopupOnPerform = KeepPopupOnPerform.Never
+                    }
+
                     override fun isSelected(e: AnActionEvent) = config.doomscrollEnabled
                     override fun setSelected(e: AnActionEvent, state: Boolean) = toggleDoomscroll(state)
                     override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT

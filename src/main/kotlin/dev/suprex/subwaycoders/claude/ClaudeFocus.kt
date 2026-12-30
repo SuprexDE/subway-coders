@@ -41,12 +41,15 @@ object ClaudeFocus {
     private fun collapse(project: Project, banner: String) {
         val twm = ToolWindowManager.getInstance(project)
         val hidden = hiddenSet(project)
+        var hidAny = false
         for (id in SubwayCodersToolWindowFactory.WINDOW_IDS) {
             val window = twm.getToolWindow(id)?.takeIf { it.isVisible } ?: continue
             hidden += id
+            hidAny = true
             panelOf(window)?.hideAnimated(banner) ?: window.hide()
         }
-        twm.getToolWindow(TERMINAL_ID)?.activate(null)
+        // Without a visible player there is nothing to snap back from, so leave the focus alone.
+        if (hidAny) twm.getToolWindow(TERMINAL_ID)?.activate(null)
     }
 
     private fun expand(project: Project) {

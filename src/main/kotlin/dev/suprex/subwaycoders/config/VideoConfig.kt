@@ -1,7 +1,11 @@
 package dev.suprex.subwaycoders.config
 
+import com.fasterxml.jackson.core.JsonProcessingException
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.intellij.notification.Notification
+import com.intellij.notification.NotificationGroupManager
+import com.intellij.notification.NotificationType
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.PathManager
@@ -9,6 +13,7 @@ import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.util.io.FileUtil
+import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
@@ -44,10 +49,18 @@ class VideoConfigService : Disposable {
     private val configPath = configFile.toString()
 
     @Volatile
-    var config: VideoConfig = parse(readConfigJson())
+    var config: VideoConfig = VideoConfig()
         private set
 
+    /** Why the user's config could not be loaded, or null if it is fine. [config] is then the last valid one. */
+    @Volatile
+    var error: String? = null
+        private set
+
+    private var errorNotification: Notification? = null
+
     init {
+        reload()
         val app = ApplicationManager.getApplication()
         app.messageBus.connect(this).subscribe(
             VirtualFileManager.VFS_CHANGES,
@@ -65,8 +78,40 @@ class VideoConfigService : Disposable {
 
     override fun dispose() = Unit
 
+    @Synchronized
     fun reload() {
-        config = parse(readConfigJson())
+        val previousError = error
+        runCatching { parse(readConfigJson()) }
+            .onSuccess {
+                config = it
+                error = null
+            }
+            .onFailure {
+                log.info("Invalid Subway Coders config at $configFile", it)
+                if (config.categories.isEmpty()) config = bundledConfig()
+                error = describe(it)
+            }
+        if (error != previousError) updateErrorNotification(error)
+    }
+
+    private fun describe(t: Throwable): String {
+        val location = (t as? JsonProcessingException)?.location ?: return t.message ?: t.javaClass.simpleName
+        return "Line ${location.lineNr}, column ${location.columnNr}: ${t.originalMessage}"
+    }
+
+    @Synchronized
+    private fun updateErrorNotification(message: String?) {
+        errorNotification?.expire()
+        errorNotification = message?.let {
+            NotificationGroupManager.getInstance()
+                .getNotificationGroup("Subway Coders")
+                .createNotification(
+                    "categories.json is invalid",
+                    "${StringUtil.escapeXmlEntities(it)}<br>Your last valid categories stay active until it is fixed.",
+                    NotificationType.WARNING,
+                )
+                .also { notification -> notification.notify(null) }
+        }
     }
 
     fun ensureUserFile() {
@@ -77,14 +122,14 @@ class VideoConfigService : Disposable {
         }.onFailure { log.warn("Could not write default Subway Coders config", it) }
     }
 
-    private fun readConfigJson(): String? =
-        runCatching { if (Files.exists(configFile)) Files.readString(configFile) else null }.getOrNull()
-            ?: bundledJson()
+    private fun readConfigJson(): String =
+        if (Files.exists(configFile)) Files.readString(configFile) else bundledJson().orEmpty()
 
-    private fun parse(json: String?): VideoConfig =
-        json?.let { runCatching { toConfig(mapper.readTree(it)) }.getOrNull() }
-            ?.takeIf { it.categories.isNotEmpty() }
-            ?: VideoConfig()
+    private fun parse(json: String): VideoConfig =
+        toConfig(mapper.readTree(json)).also { require(it.categories.isNotEmpty()) { "No categories found." } }
+
+    private fun bundledConfig(): VideoConfig =
+        runCatching { parse(bundledJson().orEmpty()) }.getOrDefault(VideoConfig())
 
     private fun toConfig(root: JsonNode) = VideoConfig(
         categories = root.path("categories").map { category ->
