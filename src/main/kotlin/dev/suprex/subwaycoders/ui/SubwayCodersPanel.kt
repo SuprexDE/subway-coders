@@ -181,7 +181,7 @@ class SubwayCodersPanel(
         try {
             VideoConfigService.instance.addClip(project, category, clip)
         } catch (e: Exception) {
-            Messages.showErrorDialog(project, "categories.json could not be changed:\n${e.message}", "Add Clip")
+            Messages.showErrorDialog(project, "categories.json could not be changed.\n${VideoConfigService.instance.describe(e)}", "Add Clip")
             return
         }
         config.categoryName = category

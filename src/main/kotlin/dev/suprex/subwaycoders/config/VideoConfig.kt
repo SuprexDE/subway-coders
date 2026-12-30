@@ -104,7 +104,7 @@ class VideoConfigService : Disposable {
         if (error != previousError) updateErrorNotification(error)
     }
 
-    private fun describe(t: Throwable): String {
+    fun describe(t: Throwable): String {
         val location = (t as? JsonProcessingException)?.location ?: return t.message ?: t.javaClass.simpleName
         return "Line ${location.lineNr}, column ${location.columnNr}: ${t.originalMessage}"
     }
@@ -139,6 +139,8 @@ class VideoConfigService : Disposable {
     fun addClip(project: Project, category: String, clip: String) {
         ensureUserFile()
         val file = checkNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(configFile)) { "$configFile not found." }
+        // Pick up changes made outside the IDE, which would otherwise conflict with this edit.
+        file.refresh(false, false)
         val documents = FileDocumentManager.getInstance()
         val document = checkNotNull(documents.getDocument(file)) { "$configFile can't be edited." }
         val updated = withClip(document.text, category, clip)
