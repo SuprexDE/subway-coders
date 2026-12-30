@@ -18,6 +18,8 @@ import dev.suprex.subwaycoders.claude.ClaudeHookInstaller
 import dev.suprex.subwaycoders.claude.ClaudeNotifyServer
 import dev.suprex.subwaycoders.config.SubwayCodersSettings
 import dev.suprex.subwaycoders.config.VideoConfigService
+import dev.suprex.subwaycoders.player.PlayerView
+import dev.suprex.subwaycoders.player.PlayerWindows
 
 class SubwayCodersToolWindowFactory : ToolWindowFactory, DumbAware {
 
@@ -26,13 +28,13 @@ class SubwayCodersToolWindowFactory : ToolWindowFactory, DumbAware {
         service.ensureUserFile()
 
         val categories = service.config.categories.map { it.name }
-        val preferred = DEFAULT_CATEGORY[toolWindow.id]
+        val preferred = PlayerWindows.DEFAULT_CATEGORIES[toolWindow.id]
         val defaultCategory = preferred?.takeIf { it in categories } ?: categories.firstOrNull().orEmpty()
 
         val panel = SubwayCodersPanel(project, toolWindow.id, defaultCategory)
         val content = ContentFactory.getInstance().createContent(panel, "", false)
         content.setDisposer(panel)
-        content.putUserData(SubwayCodersPanel.KEY, panel)
+        content.putUserData(PlayerView.KEY, panel)
         toolWindow.contentManager.addContent(content)
 
         val settings = SubwayCodersSettings.instance
@@ -120,20 +122,9 @@ class SubwayCodersToolWindowFactory : ToolWindowFactory, DumbAware {
             .notify(project)
     }
 
-    companion object {
+    private companion object {
         private val AUTO_ADVANCE_MINUTES = listOf(0, 1, 5, 10, 30)
 
         private const val NOTIFICATION_GROUP = "Subway Coders"
-
-        private val DEFAULT_CATEGORY = mapOf(
-            "Subway Coders (Left)" to "Minecraft Parkour",
-            "Subway Coders (Right)" to "Subway Surfers",
-            "Subway Coders (Top)" to "Temple Run",
-            "Subway Coders (Bottom)" to "Minecraft Story",
-        )
-
-        const val FALLBACK_WINDOW_ID = "Subway Coders (Right)"
-
-        val WINDOW_IDS: Set<String> = DEFAULT_CATEGORY.keys
     }
 }
