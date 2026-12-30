@@ -23,11 +23,12 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
 import com.intellij.openapi.vfs.LocalFileSystem
+import com.intellij.openapi.vfs.VirtualFile
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.util.messages.Topic
-import dev.suprex.subwaycoders.youtube.extractVideoId
+import dev.suprex.subwaycoders.youtube.clipKey
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -55,9 +56,6 @@ class VideoConfigService : Disposable {
     private val mapper = ObjectMapper()
     private val log = logger<VideoConfigService>()
 
-    val configFile: Path = Path.of(PathManager.getConfigPath(), "subway-coders", "categories.json")
-    private val configPath = configFile.toString()
-
     @Volatile
     var config: VideoConfig = VideoConfig()
         private set
@@ -76,7 +74,7 @@ class VideoConfigService : Disposable {
             VirtualFileManager.VFS_CHANGES,
             object : BulkFileListener {
                 override fun after(events: List<VFileEvent>) {
-                    if (events.none { FileUtil.pathsEqual(it.path, configPath) }) return
+                    if (events.none { isConfigFile(it.path) }) return
                     app.executeOnPooledThread {
                         reload()
                         app.invokeLater { app.messageBus.syncPublisher(VideoConfigListener.TOPIC).configChanged() }
@@ -101,7 +99,7 @@ class VideoConfigService : Disposable {
                 if (config.categories.isEmpty()) config = bundledConfig()
                 error = describe(it)
             }
-        if (error != previousError) updateErrorNotification(error)
+        if (error != previousError) updateErrorNotification()
     }
 
     fun describe(t: Throwable): String {
@@ -109,10 +107,9 @@ class VideoConfigService : Disposable {
         return "Line ${location.lineNr}, column ${location.columnNr}: ${t.originalMessage}"
     }
 
-    @Synchronized
-    private fun updateErrorNotification(message: String?) {
+    private fun updateErrorNotification() {
         errorNotification?.expire()
-        errorNotification = message?.let {
+        errorNotification = error?.let {
             NotificationGroupManager.getInstance()
                 .getNotificationGroup("Subway Coders")
                 .createNotification(
@@ -132,22 +129,26 @@ class VideoConfigService : Disposable {
         }.onFailure { log.warn("Could not write default Subway Coders config", it) }
     }
 
+    /** The user's config file, created from the default one if needed. */
+    fun userFile(): VirtualFile? {
+        ensureUserFile()
+        return LocalFileSystem.getInstance().refreshAndFindFileByNioFile(configFile)
+    }
+
     /**
      * Adds [clip] to [category] in the user's config, creating the category if needed.
      * Goes through the document, so unsaved edits in an open editor are kept. Throws if the config is invalid.
      * Returns the clip as it is in the config, which can be another link to the same video if it was already there.
      */
     fun addClip(project: Project, category: String, clip: String): String {
-        ensureUserFile()
-        val file = checkNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(configFile)) { "$configFile not found." }
+        val file = checkNotNull(userFile()) { "$configFile not found." }
         // Pick up changes made outside the IDE, which would otherwise conflict with this edit.
         file.refresh(false, false)
         val documents = FileDocumentManager.getInstance()
         val document = checkNotNull(documents.getDocument(file)) { "$configFile can't be edited." }
-        val existing = parse(document.text).categories.firstOrNull { it.name == category }?.clips?.firstOrNull { sameClip(it, clip) }
-        val updated = if (existing == null) withClip(document.text, category, clip) else null
+        val existing = parse(document.text).categories.firstOrNull { it.name == category }?.clips?.firstOrNull { clipKey(it) == clipKey(clip) }
         WriteCommandAction.writeCommandAction(project).withName("Add Clip").run<RuntimeException> {
-            if (updated != null) document.setText(updated)
+            if (existing == null) document.setText(withClip(document.text, category, clip))
             documents.saveDocument(document)
         }
         reload()
@@ -162,8 +163,6 @@ class VideoConfigService : Disposable {
         (target.get("clips") as? ArrayNode ?: target.putArray("clips")).add(clip)
         return mapper.writer(PRINTER).writeValueAsString(root) + "\n"
     }
-
-    private fun sameClip(a: String, b: String) = a == b || extractVideoId(a).let { it != null && it == extractVideoId(b) }
 
     private fun readConfigJson(): String =
         if (Files.exists(configFile)) Files.readString(configFile) else bundledJson().orEmpty()
@@ -194,6 +193,11 @@ class VideoConfigService : Disposable {
                 indentArraysWith(INDENTER)
                 indentObjectsWith(INDENTER)
             }
+
+        private val configFile: Path = Path.of(PathManager.getConfigPath(), "subway-coders", "categories.json")
+
+        /** Doesn't start the service, because the IDE also asks this about files that have nothing to do with it. */
+        fun isConfigFile(path: String): Boolean = FileUtil.pathsEqual(path, configFile.toString())
 
         val instance: VideoConfigService get() = service()
     }

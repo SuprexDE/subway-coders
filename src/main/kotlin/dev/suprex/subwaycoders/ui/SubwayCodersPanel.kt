@@ -21,7 +21,6 @@ import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.Disposer
 import com.intellij.openapi.util.IconLoader
-import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.wm.ToolWindowManager
 import com.intellij.openapi.wm.ex.ToolWindowManagerListener
 import com.intellij.util.Alarm
@@ -34,6 +33,7 @@ import dev.suprex.subwaycoders.player.PlayerVisibility
 import dev.suprex.subwaycoders.stats.WatchTimeTracker
 import dev.suprex.subwaycoders.youtube.extractVideoId
 import java.awt.BorderLayout
+import javax.swing.Icon
 import javax.swing.JComponent
 import javax.swing.JPanel
 
@@ -47,7 +47,6 @@ class SubwayCodersPanel(
     private val controller = PlayerController(config, ::openConfig)
     private var lastVisible = true
     private val watchKey = "${project.locationHash}/$windowId"
-    private val advanceAlarm = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
     private val fadeAlarm = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
 
     private var actionToolbar: ActionToolbar? = null
@@ -74,10 +73,7 @@ class SubwayCodersPanel(
                     },
                 )
             controller.reload()
-            lastVisible = toolWindow()?.isVisible == true
-            WatchTimeTracker.instance.setWatching(watchKey, lastVisible)
-            if (lastVisible) PlayerVisibility.of(project).onShown(windowId) else controller.setPlaybackPaused(true)
-            scheduleAdvance()
+            onVisibilityChanged(toolWindow()?.isVisible == true)
         } else {
             add(controller.component, BorderLayout.CENTER)
         }
@@ -111,13 +107,6 @@ class SubwayCodersPanel(
         PlayerVisibility.of(project).onShown(windowId)
     }
 
-    private fun scheduleAdvance() {
-        advanceAlarm.addRequest({
-            if (lastVisible) controller.advanceAfter(ADVANCE_TICK_MS.toLong())
-            scheduleAdvance()
-        }, ADVANCE_TICK_MS)
-    }
-
     override fun hideAnimated(banner: String) {
         fadeAlarm.cancelAllRequests()
         controller.showBanner(banner)
@@ -148,11 +137,17 @@ class SubwayCodersPanel(
         }
     }
 
-    private fun selectCategory(name: String) {
-        config.categoryName = name
-        config.customUrl = ""
-        config.doomscrollEnabled = false
-        controller.reload()
+    /** Switches what this player shows: a category, a pasted link or the Shorts feed. */
+    private fun switchTo(
+        category: String = config.categoryName,
+        customUrl: String = "",
+        doomscroll: Boolean = false,
+        start: () -> Unit = controller::reload,
+    ) {
+        config.categoryName = category
+        config.customUrl = customUrl
+        config.doomscrollEnabled = doomscroll
+        start()
         actionToolbar?.updateActionsAsync()
     }
 
@@ -178,10 +173,7 @@ class SubwayCodersPanel(
             config.customUrl,
             UrlValidator,
         ) ?: return
-        config.customUrl = input.trim()
-        config.doomscrollEnabled = false
-        controller.reload()
-        actionToolbar?.updateActionsAsync()
+        switchTo(customUrl = input.trim())
     }
 
     private fun addClip() {
@@ -194,18 +186,7 @@ class SubwayCodersPanel(
             Messages.showErrorDialog(project, "categories.json could not be changed.\n${VideoConfigService.instance.describe(e)}", "Add Clip")
             return
         }
-        config.categoryName = category
-        config.customUrl = ""
-        config.doomscrollEnabled = false
-        controller.play(clip)
-        actionToolbar?.updateActionsAsync()
-    }
-
-    private fun clearCustomUrl() {
-        config.customUrl = ""
-        config.doomscrollEnabled = false
-        controller.reload()
-        actionToolbar?.updateActionsAsync()
+        switchTo(category) { controller.play(clip) }
     }
 
     private fun hasCustomUrl() = config.customUrl.isNotBlank()
@@ -219,17 +200,8 @@ class SubwayCodersPanel(
         }
     }
 
-    private fun toggleDoomscroll(enabled: Boolean) {
-        config.doomscrollEnabled = enabled
-        if (enabled) config.customUrl = ""
-        controller.reload()
-        actionToolbar?.updateActionsAsync()
-    }
-
     private fun openConfigFile() {
-        val service = VideoConfigService.instance
-        service.ensureUserFile()
-        val file = LocalFileSystem.getInstance().refreshAndFindFileByNioFile(service.configFile) ?: return
+        val file = VideoConfigService.instance.userFile() ?: return
         FileEditorManager.getInstance(project).openFile(file, true)
     }
 
@@ -239,29 +211,15 @@ class SubwayCodersPanel(
         override fun createPopupActionGroup(button: JComponent, dataContext: DataContext): DefaultActionGroup =
             DefaultActionGroup().apply {
                 for (name in categoryNames()) {
-                    add(object : ToggleAction(name) {
-                        init {
-                            templatePresentation.keepPopupOnPerform = KeepPopupOnPerform.Never
-                        }
-
-                        override fun isSelected(e: AnActionEvent) =
-                            !config.doomscrollEnabled && !hasCustomUrl() && config.categoryName == name
-
-                        override fun setSelected(e: AnActionEvent, state: Boolean) = selectCategory(name)
-
-                        override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
-                    })
+                    val isSelected = { !config.doomscrollEnabled && !hasCustomUrl() && config.categoryName == name }
+                    add(source(name, isSelected = isSelected) { switchTo(category = name) })
                 }
                 addSeparator()
-                add(object : ToggleAction("Doomscroll (YouTube Shorts)", null, AllIcons.Actions.MoveDown) {
-                    init {
-                        templatePresentation.keepPopupOnPerform = KeepPopupOnPerform.Never
-                    }
-
-                    override fun isSelected(e: AnActionEvent) = config.doomscrollEnabled
-                    override fun setSelected(e: AnActionEvent, state: Boolean) = toggleDoomscroll(state)
-                    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
-                })
+                add(
+                    source("Doomscroll (YouTube Shorts)", AllIcons.Actions.MoveDown, { config.doomscrollEnabled }) {
+                        switchTo(doomscroll = it)
+                    },
+                )
                 addSeparator()
                 add(object : AnAction("Paste video URL…", null, AllIcons.Actions.MenuPaste) {
                     override fun actionPerformed(e: AnActionEvent) = promptForUrl()
@@ -271,10 +229,25 @@ class SubwayCodersPanel(
                 })
                 if (hasCustomUrl()) {
                     add(object : AnAction("Clear custom URL", null, AllIcons.Actions.Cancel) {
-                        override fun actionPerformed(e: AnActionEvent) = clearCustomUrl()
+                        override fun actionPerformed(e: AnActionEvent) = switchTo()
                     })
                 }
             }
+
+        private fun source(
+            text: String,
+            icon: Icon? = null,
+            isSelected: () -> Boolean,
+            select: (Boolean) -> Unit,
+        ) = object : ToggleAction(text, null, icon) {
+            init {
+                templatePresentation.keepPopupOnPerform = KeepPopupOnPerform.Never
+            }
+
+            override fun isSelected(e: AnActionEvent) = isSelected()
+            override fun setSelected(e: AnActionEvent, state: Boolean) = select(state)
+            override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
+        }
 
         override fun update(e: AnActionEvent) {
             e.presentation.text = when {
@@ -334,6 +307,5 @@ class SubwayCodersPanel(
         private const val TOOLBAR_PLACE = "SubwayCodersToolbar"
         private const val FADE_MS = 350
         private const val BANNER_MS = 1200
-        private const val ADVANCE_TICK_MS = 5_000
     }
 }

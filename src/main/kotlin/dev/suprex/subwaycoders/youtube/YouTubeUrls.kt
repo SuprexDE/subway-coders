@@ -24,3 +24,6 @@ fun extractVideoId(raw: String?): String? {
     VIDEO_URL.find(s)?.let { return it.groupValues[1] }
     return if (Regex("^[A-Za-z0-9_-]{11}$").matches(s)) s else null
 }
+
+/** The same for every link to the same video. */
+fun clipKey(clip: String): String = extractVideoId(clip) ?: clip

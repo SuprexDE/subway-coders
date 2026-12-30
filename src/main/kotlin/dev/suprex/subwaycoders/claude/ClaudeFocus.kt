@@ -3,7 +3,6 @@ package dev.suprex.subwaycoders.claude
 import com.intellij.openapi.diagnostic.logger
 import com.intellij.openapi.project.Project
 import com.intellij.openapi.project.ProjectManager
-import com.intellij.openapi.util.Key
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.wm.ToolWindowManager
 import dev.suprex.subwaycoders.config.SubwayCodersSettings
@@ -17,7 +16,7 @@ object ClaudeFocus {
     private const val TERMINAL_ID = "Terminal"
 
     /** Claude Code sessions that asked for something and haven't continued since, with the time they asked. */
-    private val WAITING_SESSIONS = Key.create<MutableMap<String, Long>>("SubwayCoders.waitingSessions")
+    private val waiting = HashMap<String, Long>()
 
     /** [toolStartedAt] is only meaningful for "working", which is sent after a tool. */
     fun onEvent(type: String, cwd: String?, session: String, toolStartedAt: Long) {
@@ -27,8 +26,6 @@ object ClaudeFocus {
             return
         }
         if (project.isDisposed) return
-        val waiting = project.getUserData(WAITING_SESSIONS)
-            ?: HashMap<String, Long>().also { project.putUserData(WAITING_SESSIONS, it) }
         when (type) {
             "notification" -> {
                 collapse(project, "Claude needs you")

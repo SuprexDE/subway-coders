@@ -9,9 +9,11 @@ import com.intellij.ui.jcef.JBCefApp
 import com.intellij.ui.jcef.JBCefBrowser
 import com.intellij.ui.jcef.JBCefBrowserBase
 import com.intellij.ui.jcef.JBCefJSQuery
+import com.intellij.util.Alarm
 import dev.suprex.subwaycoders.config.SubwayCodersSettings
 import dev.suprex.subwaycoders.config.VideoConfigService
 import dev.suprex.subwaycoders.youtube.buildWatchUrl
+import dev.suprex.subwaycoders.youtube.clipKey
 import dev.suprex.subwaycoders.youtube.extractVideoId
 import org.cef.browser.CefBrowser
 import org.cef.browser.CefFrame
@@ -31,6 +33,7 @@ class PlayerController(
     private var currentClip: String? = null
     private var lastBright = JBColor.isBright()
     private var playedMs = 0L
+    private val advanceAlarm = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
     private val failedClips = HashSet<String>()
     private var disposed = false
 
@@ -79,18 +82,25 @@ class PlayerController(
         else b.loadHTML(PlayerHtml.videoPage(clip, randomStart))
     }
 
-    /** Counts visible playback and moves on to the next clip when it's time. */
-    fun advanceAfter(elapsedMs: Long) {
+    private fun scheduleAdvance() {
+        advanceAlarm.addRequest({
+            countPlayback()
+            scheduleAdvance()
+        }, ADVANCE_TICK_MS)
+    }
+
+    /** Moves on to the next clip when it's time. */
+    private fun countPlayback() {
         val minutes = SubwayCodersSettings.instance.autoAdvanceMinutes
         if (minutes <= 0 || !playsCategory()) return
-        playedMs += elapsedMs
+        playedMs += ADVANCE_TICK_MS
         if (playedMs >= minutes * 60_000L && hasOtherClip()) load()
     }
 
     private fun skipFailed(source: String) {
         val clip = currentClip ?: return
         // A late report from the previous page must not skip the clip that replaced it.
-        if (disposed || source != (extractVideoId(clip) ?: clip)) return
+        if (disposed || source != clipKey(clip)) return
         if (!playsCategory()) {
             browser?.loadHTML(PlayerHtml.customUrlFailedPage())
             return
@@ -151,6 +161,8 @@ class PlayerController(
 
     fun setPlaybackPaused(pause: Boolean) {
         paused = pause
+        advanceAlarm.cancelAllRequests()
+        if (!pause) scheduleAdvance()
         runScript(PlayerHtml.pauseScript(pause))
     }
 
@@ -167,10 +179,11 @@ class PlayerController(
         if (config.doomscrollEnabled) YOUTUBE_SHORTS_URL else currentClip?.let { watchOrDirect(it) }
 
     fun reloadIfClipRemoved() {
-        if (config.doomscrollEnabled || config.customUrl.isNotBlank()) return
+        if (!playsCategory()) return
         val clips = categoryClips()
         val clip = currentClip
-        if (if (clip == null) clips.isNotEmpty() else clip !in clips) reload()
+        val outdated = if (clip == null) clips.isNotEmpty() else clip !in clips
+        if (outdated) reload()
     }
 
     private fun categoryClips(): List<String> =
@@ -215,6 +228,7 @@ class PlayerController(
     }
 
     private companion object {
+        const val ADVANCE_TICK_MS = 5_000
         const val YOUTUBE_SHORTS_URL = "https://www.youtube.com/shorts"
     }
 }
