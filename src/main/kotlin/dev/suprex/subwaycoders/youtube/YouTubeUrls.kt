@@ -11,10 +11,19 @@ fun buildEmbedUrl(videoId: String, muted: Boolean, origin: String): String {
 fun buildWatchUrl(videoId: String): String =
     "https://www.youtube.com/watch?v=$videoId"
 
+private val VIDEO_URL = Regex(
+    "(?<![\\w.-])(?:[\\w-]+\\.)*" +
+        "(?:youtu\\.be/|youtube(?:-nocookie)?\\.com/(?:(?:embed|shorts|live|v)/|[^\\s?#]*\\?(?:[^\\s#]*&)?v=))" +
+        "([A-Za-z0-9_-]{11})(?![A-Za-z0-9_-])",
+    RegexOption.IGNORE_CASE,
+)
+
 fun extractVideoId(raw: String?): String? {
     val s = raw?.trim().orEmpty()
     if (s.isEmpty()) return null
-    Regex("(?:v=|/embed/|youtu\\.be/|/shorts/)([A-Za-z0-9_-]{11})")
-        .find(s)?.let { return it.groupValues[1] }
+    VIDEO_URL.find(s)?.let { return it.groupValues[1] }
     return if (Regex("^[A-Za-z0-9_-]{11}$").matches(s)) s else null
 }
+
+/** The same for every link to the same video. */
+fun clipKey(clip: String): String = extractVideoId(clip) ?: clip

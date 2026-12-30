@@ -23,6 +23,7 @@ dependencies {
 
     intellijPlatform {
         intellijIdea(providers.gradleProperty("platformVersion"))
+        bundledPlugin("org.jetbrains.plugins.terminal")
     }
 }
 

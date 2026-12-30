@@ -2,6 +2,38 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Add clip** — **Add Clip to Category…** in the category menu saves a link to an existing or new category,
+  without editing `categories.json` by hand.
+- **Boss key** — `Alt+Shift+K` hides all players at once and brings the same ones back, also while typing in
+  the Terminal. The shortcut can be changed under Settings > Keymap.
+- **Random start** — clips from a category start at a random position instead of always at the beginning.
+  Pasted links still start at the beginning. Can be turned off in the gear menu.
+- **Claude mode** — **Show Players Only While Claude Works** under gear menu > Claude Code opens the players on
+  every prompt and closes them when Claude is done or needs an answer. Off by default.
+- **Next clip after** — the gear menu can switch to another clip of the category after 1, 5, 10 or 30 minutes.
+  Only the time a player is visible counts. Off by default.
+- Clips that no longer exist or may not be embedded are skipped automatically. If none can be played,
+  the player says so and offers to edit the config.
+
+### Changed
+
+- The Claude Code options are in their own submenu of the gear menu, as one choice instead of several switches.
+- Shuffle is now called **Next Clip** and has a clearer icon.
+
+### Fixed
+
+- Players hidden by a permission prompt now come back once Claude continues, not only after your next prompt.
+- Watch time was lost when a player was hidden, and time the computer spent asleep was counted.
+- Claude Code events no longer pull the focus into the Terminal when no player is open.
+- A mistake in `categories.json` no longer empties the players and resets their category. The last valid
+  config stays active and a notification shows where the problem is.
+- The category menu closes after picking an entry.
+- Editing `categories.json` no longer asks whether a non-project file may be changed.
+- YouTube `/live/` and `/v/` links are recognized, and other sites' links with a `v=` parameter are no
+  longer mistaken for YouTube.
+
 ## [1.3.1] - 2026-10-15
 
 ### Fixed

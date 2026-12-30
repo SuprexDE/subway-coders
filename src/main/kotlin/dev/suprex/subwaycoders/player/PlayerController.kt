@@ -1,15 +1,23 @@
 package dev.suprex.subwaycoders.player
 
 import com.intellij.openapi.Disposable
+import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.util.Disposer
 import com.intellij.ui.JBColor
 import com.intellij.ui.components.JBLabel
 import com.intellij.ui.jcef.JBCefApp
 import com.intellij.ui.jcef.JBCefBrowser
+import com.intellij.ui.jcef.JBCefBrowserBase
+import com.intellij.ui.jcef.JBCefJSQuery
+import com.intellij.util.Alarm
 import dev.suprex.subwaycoders.config.SubwayCodersSettings
 import dev.suprex.subwaycoders.config.VideoConfigService
 import dev.suprex.subwaycoders.youtube.buildWatchUrl
+import dev.suprex.subwaycoders.youtube.clipKey
 import dev.suprex.subwaycoders.youtube.extractVideoId
+import org.cef.browser.CefBrowser
+import org.cef.browser.CefFrame
+import org.cef.handler.CefLoadHandlerAdapter
 import org.cef.network.CefCookie
 import java.util.Date
 import javax.swing.JComponent
@@ -18,17 +26,35 @@ import kotlin.random.Random
 
 class PlayerController(
     private val config: SubwayCodersSettings.WindowConfig,
+    private val editConfig: () -> Unit,
 ) : Disposable {
 
     private val browser: JBCefBrowser? = if (JBCefApp.isSupported()) JBCefBrowser() else null
     private var currentClip: String? = null
     private var lastBright = JBColor.isBright()
+    private var playedMs = 0L
+    private val advanceAlarm = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
+    private val failedClips = HashSet<String>()
+    private var disposed = false
+
+    @Volatile
+    private var paused = false
 
     val supported: Boolean get() = browser != null
 
     val component: JComponent = browser?.component ?: unsupportedLabel()
 
+    init {
+        browser?.let(::listenToPage)
+    }
+
+    /** Loads what the user picked. Clips that failed before get another chance. */
     fun reload() {
+        failedClips.clear()
+        load()
+    }
+
+    private fun load() {
         val b = browser ?: return
         if (config.doomscrollEnabled) {
             currentClip = null
@@ -37,14 +63,93 @@ class PlayerController(
             return
         }
         val clip = pickClip()
-        currentClip = clip
-        if (clip == null) {
-            b.loadHTML(PlayerHtml.emptyPage())
+        if (clip != null) {
+            play(clip)
             return
         }
+        currentClip = null
+        b.loadHTML(PlayerHtml.emptyPage())
+    }
+
+    fun play(clip: String) {
+        val b = browser ?: return
+        currentClip = clip
+        playedMs = 0
         val id = extractVideoId(clip)
-        if (id != null) b.loadURL(EmbedServer.instance.pageUrl(id, muted = true))
-        else b.loadHTML(PlayerHtml.videoPage(clip))
+        // A pasted link is something the user picked to watch, so that one starts at the beginning.
+        val randomStart = config.customUrl.isBlank() && SubwayCodersSettings.instance.randomStartEnabled
+        if (id != null) b.loadURL(EmbedServer.instance.pageUrl(id, muted = true, randomStart))
+        else b.loadHTML(PlayerHtml.videoPage(clip, randomStart))
+    }
+
+    private fun scheduleAdvance() {
+        advanceAlarm.addRequest({
+            countPlayback()
+            scheduleAdvance()
+        }, ADVANCE_TICK_MS)
+    }
+
+    /** Moves on to the next clip when it's time. */
+    private fun countPlayback() {
+        val minutes = SubwayCodersSettings.instance.autoAdvanceMinutes
+        if (minutes <= 0 || !playsCategory()) return
+        playedMs += ADVANCE_TICK_MS
+        if (playedMs >= minutes * 60_000L && hasOtherClip()) load()
+    }
+
+    private fun skipFailed(source: String) {
+        val clip = currentClip ?: return
+        // A late report from the previous page must not skip the clip that replaced it.
+        if (disposed || source != clipKey(clip)) return
+        if (!playsCategory()) {
+            browser?.loadHTML(PlayerHtml.customUrlFailedPage())
+            return
+        }
+        failedClips += clip
+        if (hasOtherClip()) {
+            load()
+            return
+        }
+        // Without a current clip, the next change to the config tries the category again.
+        currentClip = null
+        browser?.loadHTML(PlayerHtml.nothingPlayablePage())
+    }
+
+    private fun playsCategory() = !config.doomscrollEnabled && config.customUrl.isBlank()
+
+    private fun hasOtherClip() = categoryClips().any { it != currentClip && it !in failedClips }
+
+    private fun createQuery(b: JBCefBrowser, handle: (String) -> Unit): JBCefJSQuery {
+        val query = JBCefJSQuery.create(b as JBCefBrowserBase)
+        Disposer.register(this, query)
+        query.addHandler { argument ->
+            ApplicationManager.getApplication().invokeLater { handle(argument) }
+            null
+        }
+        return query
+    }
+
+    private fun listenToPage(b: JBCefBrowser) {
+        val failed = createQuery(b, ::skipFailed)
+        val edit = createQuery(b) { if (!disposed) editConfig() }
+        b.jbCefClient.addLoadHandler(
+            object : CefLoadHandlerAdapter() {
+                override fun onLoadEnd(browser: CefBrowser, frame: CefFrame, httpStatusCode: Int) {
+                    if (!frame.isMain) return
+                    // Only our own pages define clipFailed or messagePage; the Shorts feed is left alone.
+                    browser.executeJavaScript(
+                        "if (window.clipFailed) { window.onClipFailed = function(clip){ ${failed.inject("clip")} };" +
+                            " if (window.failedClip) window.onClipFailed(window.failedClip); }" +
+                            " if (window.messagePage) window.editConfig = function(){ ${edit.inject("''")} };",
+                        frame.url,
+                        0,
+                    )
+                    // Pages start playing on their own, also when they were loaded while the player is hidden.
+                    if (paused) browser.executeJavaScript(PlayerHtml.pauseScript(true), frame.url, 0)
+                }
+            },
+            b.cefBrowser,
+        )
     }
 
     fun reloadIfThemeFlipped() {
@@ -54,7 +159,12 @@ class PlayerController(
         if (config.doomscrollEnabled) reload()
     }
 
-    fun setPlaybackPaused(pause: Boolean) = runScript(PlayerHtml.pauseScript(pause))
+    fun setPlaybackPaused(pause: Boolean) {
+        paused = pause
+        advanceAlarm.cancelAllRequests()
+        if (!pause) scheduleAdvance()
+        runScript(PlayerHtml.pauseScript(pause))
+    }
 
     fun fade(visible: Boolean, durationMs: Int) = runScript(PlayerHtml.fadeScript(visible, durationMs))
 
@@ -69,10 +179,11 @@ class PlayerController(
         if (config.doomscrollEnabled) YOUTUBE_SHORTS_URL else currentClip?.let { watchOrDirect(it) }
 
     fun reloadIfClipRemoved() {
-        if (config.doomscrollEnabled || config.customUrl.isNotBlank()) return
+        if (!playsCategory()) return
         val clips = categoryClips()
         val clip = currentClip
-        if (if (clip == null) clips.isNotEmpty() else clip !in clips) reload()
+        val outdated = if (clip == null) clips.isNotEmpty() else clip !in clips
+        if (outdated) reload()
     }
 
     private fun categoryClips(): List<String> =
@@ -83,7 +194,8 @@ class PlayerController(
         val custom = config.customUrl.trim()
         if (custom.isNotEmpty()) return custom
         val clips = categoryClips()
-        val candidates = clips.filter { it != currentClip }.ifEmpty { clips }
+        val playable = clips.filter { it !in failedClips }.ifEmpty { clips }
+        val candidates = playable.filter { it != currentClip }.ifEmpty { playable }
         return if (candidates.isEmpty()) null else candidates[Random.nextInt(candidates.size)]
     }
 
@@ -111,10 +223,12 @@ class PlayerController(
         }
 
     override fun dispose() {
+        disposed = true
         browser?.let { Disposer.dispose(it) }
     }
 
     private companion object {
+        const val ADVANCE_TICK_MS = 5_000
         const val YOUTUBE_SHORTS_URL = "https://www.youtube.com/shorts"
     }
 }

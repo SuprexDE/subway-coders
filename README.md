@@ -18,8 +18,13 @@ There's a player on each edge of the IDE. Pick a category (Subway Surfers, Templ
 parkour, ...), or paste your own YouTube or video link. There's also a Doomscroll mode that just
 loads YouTube Shorts.
 
+Alt+Shift+K hides all players at once and brings them back (Settings > Keymap to change it). Clips
+start at a random position; you can turn that off in the gear menu,
+or have the next clip start on its own after a few minutes there.
+
 If you use Claude Code, the videos get hidden and the terminal is focused when Claude needs an
-answer. You can turn that off in the gear menu.
+answer. Under gear menu > Claude Code you can turn that off,
+or have the players open only while Claude is working.
 
 ## Install
 
@@ -28,7 +33,9 @@ Search for "Subway Coders" in Settings > Plugins > Marketplace, or get it
 
 ## Your own clips
 
-Gear menu > Edit Config opens `categories.json`. Add your links, save, hit Shuffle.
+Category menu > Add Clip to Category saves a link to an existing or new category.
+
+To edit everything by hand, gear menu > Edit Config opens `categories.json`. Add your links, save, hit Next Clip.
 
 ```json
 {

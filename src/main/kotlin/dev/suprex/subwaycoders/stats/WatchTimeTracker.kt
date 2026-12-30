@@ -2,6 +2,7 @@ package dev.suprex.subwaycoders.stats
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.components.RoamingType
 import com.intellij.openapi.components.Service
@@ -36,11 +37,13 @@ class WatchTimeTracker : PersistentStateComponent<WatchTimeTracker.StatsState>, 
     private var since = 0L
     private val ticker = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
 
+    @Synchronized
     override fun getState(): StatsState {
         flush()
         return state
     }
 
+    @Synchronized
     override fun loadState(loaded: StatsState) {
         state = loaded
     }
@@ -48,43 +51,53 @@ class WatchTimeTracker : PersistentStateComponent<WatchTimeTracker.StatsState>, 
     override fun dispose() = Unit
 
     fun setWatching(key: String, active: Boolean) {
-        val wasActive = watching.isNotEmpty()
-        if (active) watching += key else watching -= key
-        if (wasActive == watching.isNotEmpty()) return
-        if (wasActive) {
-            flush()
-            ticker.cancelAllRequests()
-        } else {
-            since = System.currentTimeMillis()
-            tick()
-        }
+        if (!updateWatching(key, active)) return
+        if (active) tick() else ticker.cancelAllRequests()
         notifyChanged()
     }
 
+    /** Returns true when this starts or stops the clock. */
+    @Synchronized
+    private fun updateWatching(key: String, active: Boolean): Boolean {
+        val wasActive = watching.isNotEmpty()
+        flush()
+        if (active) watching += key else watching -= key
+        if (wasActive == watching.isNotEmpty()) return false
+        if (active) since = System.currentTimeMillis()
+        return true
+    }
+
+    @Synchronized
     fun todayMs(): Long = (if (state.day == today()) state.todayMs else 0) + runningMs()
 
+    @Synchronized
     fun totalMs(): Long = state.totalMs + runningMs()
 
-    private fun runningMs(): Long = if (watching.isEmpty()) 0 else System.currentTimeMillis() - since
+    // The ticker flushes every TICK_MS, so a much longer gap means the machine was asleep.
+    private fun runningMs(): Long =
+        if (watching.isEmpty()) 0 else (System.currentTimeMillis() - since).coerceIn(0, MAX_GAP_MS)
 
+    @Synchronized
     private fun flush() {
         if (watching.isEmpty()) return
-        val now = System.currentTimeMillis()
+        val elapsed = runningMs()
         val today = today()
         if (state.day != today) {
             state.day = today
             state.todayMs = 0
         }
-        state.todayMs += now - since
-        state.totalMs += now - since
-        since = now
+        state.todayMs += elapsed
+        state.totalMs += elapsed
+        since = System.currentTimeMillis()
     }
 
+    // Also ticks while a dialog is open; otherwise that time would look like sleep.
     private fun tick() {
         ticker.addRequest({
+            flush()
             notifyChanged()
             tick()
-        }, TICK_MS)
+        }, TICK_MS, ModalityState.any())
     }
 
     private fun notifyChanged() =
@@ -94,6 +107,7 @@ class WatchTimeTracker : PersistentStateComponent<WatchTimeTracker.StatsState>, 
 
     companion object {
         private const val TICK_MS = 30_000
+        private const val MAX_GAP_MS = 2L * TICK_MS
 
         val instance: WatchTimeTracker get() = service()
 

@@ -25,6 +25,14 @@ class SubwayCodersSettings : PersistentStateComponent<SubwayCodersSettings.State
         var claudeFocusEnabled: Boolean = true
 
         var claudeReopenEnabled: Boolean = true
+
+        var claudeModeEnabled: Boolean = false
+
+        var claudeModePlayers: MutableList<String> = ArrayList()
+
+        var randomStartEnabled: Boolean = true
+
+        var autoAdvanceMinutes: Int = 0
     }
 
     private var state = State()
@@ -45,6 +53,33 @@ class SubwayCodersSettings : PersistentStateComponent<SubwayCodersSettings.State
         get() = state.claudeReopenEnabled
         set(value) {
             state.claudeReopenEnabled = value
+        }
+
+    /** Players open on every prompt and close when Claude is done or needs an answer. */
+    var claudeModeEnabled: Boolean
+        get() = state.claudeModeEnabled
+        set(value) {
+            state.claudeModeEnabled = value
+        }
+
+    /** The players that were open when Claude last hid them. */
+    var claudeModePlayers: MutableList<String>
+        get() = state.claudeModePlayers
+        set(value) {
+            state.claudeModePlayers = value
+        }
+
+    var randomStartEnabled: Boolean
+        get() = state.randomStartEnabled
+        set(value) {
+            state.randomStartEnabled = value
+        }
+
+    /** Minutes of visible playback after which the next clip starts; 0 means never. */
+    var autoAdvanceMinutes: Int
+        get() = state.autoAdvanceMinutes
+        set(value) {
+            state.autoAdvanceMinutes = value
         }
 
     fun configFor(windowId: String, defaultCategory: String): WindowConfig =
