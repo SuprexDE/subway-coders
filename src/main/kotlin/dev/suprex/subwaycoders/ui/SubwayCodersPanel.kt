@@ -20,6 +20,7 @@ import com.intellij.openapi.project.Project
 import com.intellij.openapi.ui.InputValidator
 import com.intellij.openapi.ui.Messages
 import com.intellij.openapi.util.Disposer
+import com.intellij.openapi.util.IconLoader
 import com.intellij.openapi.util.Key
 import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.wm.ToolWindowManager
@@ -43,7 +44,7 @@ class SubwayCodersPanel(
 ) : JPanel(BorderLayout()), Disposable {
 
     private val config = SubwayCodersSettings.instance.configFor(windowId, defaultCategory)
-    private val controller = PlayerController(config)
+    private val controller = PlayerController(config, ::openConfig)
     private var lastVisible = true
     private val watchKey = "${project.locationHash}/$windowId"
     private val advanceAlarm = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
@@ -88,7 +89,7 @@ class SubwayCodersPanel(
     private fun buildToolbar(): ActionToolbar {
         val group = DefaultActionGroup().apply {
             add(CategoryAction())
-            add(ShuffleAction())
+            add(NextClipAction())
             add(OpenInBrowserAction())
         }
         return ActionManager.getInstance().createActionToolbar(TOOLBAR_PLACE, group, true).also {
@@ -155,7 +156,7 @@ class SubwayCodersPanel(
         actionToolbar?.updateActionsAsync()
     }
 
-    private fun shuffle() {
+    private fun nextClip() {
         VideoConfigService.instance.reload()
         ensureValidCategory()
         controller.reload()
@@ -288,12 +289,12 @@ class SubwayCodersPanel(
         override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
     }
 
-    private inner class ShuffleAction : AnAction(
-        "Shuffle",
+    private inner class NextClipAction : AnAction(
+        "Next Clip",
         "Play another clip from this category and re-read the config",
-        AllIcons.Actions.Refresh,
+        NEXT_CLIP_ICON,
     ) {
-        override fun actionPerformed(e: AnActionEvent) = shuffle()
+        override fun actionPerformed(e: AnActionEvent) = nextClip()
 
         override fun update(e: AnActionEvent) {
             e.presentation.isVisible = !config.doomscrollEnabled
@@ -330,6 +331,8 @@ class SubwayCodersPanel(
 
     companion object {
         val KEY = Key.create<SubwayCodersPanel>("SubwayCoders.panel")
+
+        private val NEXT_CLIP_ICON = IconLoader.getIcon("/icons/nextClip.svg", SubwayCodersPanel::class.java)
 
         private const val TOOLBAR_PLACE = "SubwayCodersToolbar"
         private const val FADE_MS = 350

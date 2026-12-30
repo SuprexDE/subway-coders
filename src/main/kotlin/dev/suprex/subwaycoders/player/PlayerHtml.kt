@@ -49,12 +49,27 @@ internal object PlayerHtml {
         """.trimIndent()
 
     fun emptyPage(): String =
-        """
+        messagePage("No clips in this category", "Add a link to the list to get started.", editConfig = true)
+
+    fun nothingPlayablePage(): String =
+        messagePage("No clip can be played", "The videos in this category are gone or can't be embedded.", editConfig = true)
+
+    fun customUrlFailedPage(): String =
+        messagePage("This video can't be played here", "Open in Browser above may still work.", editConfig = false)
+
+    /** Shown instead of a video. PlayerController defines window.editConfig once the page has loaded. */
+    private fun messagePage(title: String, text: String, editConfig: Boolean): String {
+        val button = if (editConfig) """<button onclick="window.editConfig && window.editConfig()">Edit Config…</button>""" else ""
+        return """
             <!DOCTYPE html><html><head><meta charset="utf-8">
-            <style>html,body{margin:0;height:100%;background:#000;color:#999;
-            font:13px system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}</style></head>
-            <body><div>No clips in this category.<br>Add some via the gear menu &gt; Edit Config.</div></body></html>
+            <style>html,body{margin:0;height:100%;background:#000;color:#9da0a8;
+            font:13px/1.5 system-ui,sans-serif;display:flex;align-items:center;justify-content:center;text-align:center}
+            div{padding:16px} h1{margin:0 0 4px;font-size:15px;font-weight:600;color:#dfe1e5} p{margin:0}
+            button{margin-top:16px;padding:6px 14px;border:1px solid #5a5d63;border-radius:4px;background:none;color:#dfe1e5;font:inherit;cursor:pointer}
+            button:hover{background:#2b2d30} button:focus-visible{outline:2px solid #3574f0}</style></head>
+            <body><div><h1>$title</h1><p>$text</p>$button</div><script>var messagePage = true;</script></body></html>
         """.trimIndent()
+    }
 
     private fun escapeAttr(s: String): String =
         s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")

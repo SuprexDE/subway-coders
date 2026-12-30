@@ -10,11 +10,17 @@
   the Terminal. The shortcut can be changed under Settings > Keymap.
 - **Random start** — clips from a category start at a random position instead of always at the beginning.
   Pasted links still start at the beginning. Can be turned off in the gear menu.
-- **Claude mode** — **Show Players Only While Claude Works** in the gear menu opens the players on every prompt
-  and closes them when Claude is done or needs an answer. Off by default.
+- **Claude mode** — **Show Players Only While Claude Works** under gear menu > Claude Code opens the players on
+  every prompt and closes them when Claude is done or needs an answer. Off by default.
 - **Next clip after** — the gear menu can switch to another clip of the category after 1, 5, 10 or 30 minutes.
   Only the time a player is visible counts. Off by default.
-- Clips that no longer exist or may not be embedded are skipped automatically.
+- Clips that no longer exist or may not be embedded are skipped automatically. If none can be played,
+  the player says so and offers to edit the config.
+
+### Changed
+
+- The Claude Code options are in their own submenu of the gear menu, as one choice instead of several switches.
+- Shuffle is now called **Next Clip** and has a clearer icon.
 
 ### Fixed
 

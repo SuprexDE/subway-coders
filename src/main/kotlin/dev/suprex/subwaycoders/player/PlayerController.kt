@@ -24,6 +24,7 @@ import kotlin.random.Random
 
 class PlayerController(
     private val config: SubwayCodersSettings.WindowConfig,
+    private val editConfig: () -> Unit,
 ) : Disposable {
 
     private val browser: JBCefBrowser? = if (JBCefApp.isSupported()) JBCefBrowser() else null
@@ -38,7 +39,7 @@ class PlayerController(
     val component: JComponent = browser?.component ?: unsupportedLabel()
 
     init {
-        browser?.let(::listenForFailures)
+        browser?.let(::listenToPage)
     }
 
     /** Loads what the user picked. Clips that failed before get another chance. */
@@ -86,30 +87,47 @@ class PlayerController(
     private fun skipFailed(source: String) {
         val clip = currentClip ?: return
         // A late report from the previous page must not skip the clip that replaced it.
-        if (disposed || !playsCategory() || source != (extractVideoId(clip) ?: clip)) return
+        if (disposed || source != (extractVideoId(clip) ?: clip)) return
+        if (!playsCategory()) {
+            browser?.loadHTML(PlayerHtml.customUrlFailedPage())
+            return
+        }
         failedClips += clip
-        if (hasOtherClip()) load()
+        if (hasOtherClip()) {
+            load()
+            return
+        }
+        // Without a current clip, the next change to the config tries the category again.
+        currentClip = null
+        browser?.loadHTML(PlayerHtml.nothingPlayablePage())
     }
 
     private fun playsCategory() = !config.doomscrollEnabled && config.customUrl.isBlank()
 
     private fun hasOtherClip() = categoryClips().any { it != currentClip && it !in failedClips }
 
-    private fun listenForFailures(b: JBCefBrowser) {
+    private fun createQuery(b: JBCefBrowser, handle: (String) -> Unit): JBCefJSQuery {
         val query = JBCefJSQuery.create(b as JBCefBrowserBase)
         Disposer.register(this, query)
-        query.addHandler { source ->
-            ApplicationManager.getApplication().invokeLater { skipFailed(source) }
+        query.addHandler { argument ->
+            ApplicationManager.getApplication().invokeLater { handle(argument) }
             null
         }
+        return query
+    }
+
+    private fun listenToPage(b: JBCefBrowser) {
+        val failed = createQuery(b, ::skipFailed)
+        val edit = createQuery(b) { if (!disposed) editConfig() }
         b.jbCefClient.addLoadHandler(
             object : CefLoadHandlerAdapter() {
                 override fun onLoadEnd(browser: CefBrowser, frame: CefFrame, httpStatusCode: Int) {
                     if (!frame.isMain) return
-                    // Only our own pages define clipFailed; the Shorts feed is left alone.
+                    // Only our own pages define clipFailed or messagePage; the Shorts feed is left alone.
                     browser.executeJavaScript(
-                        "if (window.clipFailed) { window.onClipFailed = function(clip){ ${query.inject("clip")} };" +
-                            " if (window.failedClip) window.onClipFailed(window.failedClip); }",
+                        "if (window.clipFailed) { window.onClipFailed = function(clip){ ${failed.inject("clip")} };" +
+                            " if (window.failedClip) window.onClipFailed(window.failedClip); }" +
+                            " if (window.messagePage) window.editConfig = function(){ ${edit.inject("''")} };",
                         frame.url,
                         0,
                     )

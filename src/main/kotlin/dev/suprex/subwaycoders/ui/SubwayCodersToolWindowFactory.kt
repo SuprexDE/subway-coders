@@ -35,83 +35,77 @@ class SubwayCodersToolWindowFactory : ToolWindowFactory, DumbAware {
         content.putUserData(SubwayCodersPanel.KEY, panel)
         toolWindow.contentManager.addContent(content)
 
-        val toggleControls = object : ToggleAction("Show Controls") {
-            override fun isSelected(e: AnActionEvent): Boolean = !panel.areControlsHidden()
-            override fun setSelected(e: AnActionEvent, state: Boolean) = panel.setControlsHidden(!state)
-            override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
-        }
-        val toggleClaudeFocus = object : ToggleAction("Focus Terminal on Claude Events") {
-            override fun isSelected(e: AnActionEvent): Boolean = SubwayCodersSettings.instance.claudeFocusEnabled
-            override fun setSelected(e: AnActionEvent, state: Boolean) {
-                SubwayCodersSettings.instance.claudeFocusEnabled = state
-                ApplicationManager.getApplication().executeOnPooledThread {
-                    ClaudeHookInstaller.sync(state)
-                    if (state && ClaudeNotifyServer.instance.ensureStarted() == null) notifyPortBusy(project)
-                }
-            }
-            override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
-        }
-        val toggleClaudeReopen = object : ToggleAction("Reopen After Replying to Claude") {
-            override fun isSelected(e: AnActionEvent): Boolean = SubwayCodersSettings.instance.claudeReopenEnabled
-            override fun setSelected(e: AnActionEvent, state: Boolean) {
-                SubwayCodersSettings.instance.claudeReopenEnabled = state
-            }
-            override fun update(e: AnActionEvent) {
-                super.update(e)
-                // Claude mode always reopens the players.
-                e.presentation.isEnabled = SubwayCodersSettings.instance.run { claudeFocusEnabled && !claudeModeEnabled }
-            }
-            override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
-        }
-        val toggleClaudeMode = object : ToggleAction("Show Players Only While Claude Works") {
-            override fun isSelected(e: AnActionEvent): Boolean = SubwayCodersSettings.instance.claudeModeEnabled
-            override fun setSelected(e: AnActionEvent, state: Boolean) {
-                SubwayCodersSettings.instance.claudeModeEnabled = state
-            }
-            override fun update(e: AnActionEvent) {
-                super.update(e)
-                e.presentation.isEnabled = SubwayCodersSettings.instance.claudeFocusEnabled
-            }
-            override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
-        }
-        val toggleRandomStart = object : ToggleAction("Start Clips at a Random Position") {
-            override fun isSelected(e: AnActionEvent): Boolean = SubwayCodersSettings.instance.randomStartEnabled
-            override fun setSelected(e: AnActionEvent, state: Boolean) {
-                SubwayCodersSettings.instance.randomStartEnabled = state
-            }
-            override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
-        }
-        val autoAdvance = DefaultActionGroup("Next Clip After", true).apply {
-            for (minutes in AUTO_ADVANCE_MINUTES) {
-                val label = when (minutes) {
-                    0 -> "Never"
-                    1 -> "1 Minute"
-                    else -> "$minutes Minutes"
-                }
-                add(object : ToggleAction(label) {
-                    override fun isSelected(e: AnActionEvent): Boolean =
-                        SubwayCodersSettings.instance.autoAdvanceMinutes == minutes
-                    override fun setSelected(e: AnActionEvent, state: Boolean) {
-                        SubwayCodersSettings.instance.autoAdvanceMinutes = minutes
-                    }
-                    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
-                })
-            }
-        }
-        val editConfig = object : AnAction("Edit Config…", "Edit categories and clips", AllIcons.General.Settings) {
-            override fun actionPerformed(e: AnActionEvent) = panel.openConfig()
-        }
+        val settings = SubwayCodersSettings.instance
         val gearActions = DefaultActionGroup().apply {
-            add(toggleControls)
-            add(toggleRandomStart)
-            add(autoAdvance)
-            add(toggleClaudeFocus)
-            add(toggleClaudeReopen)
-            add(toggleClaudeMode)
+            add(toggle("Show Controls", { !panel.areControlsHidden() }) { panel.setControlsHidden(!it) })
+            add(toggle("Start Clips at a Random Position", { settings.randomStartEnabled }) { settings.randomStartEnabled = it })
+            add(autoAdvanceMenu(settings))
+            add(claudeMenu(project, settings))
             addSeparator()
-            add(editConfig)
+            add(object : AnAction("Edit Config…", "Edit categories and clips", AllIcons.General.Settings) {
+                override fun actionPerformed(e: AnActionEvent) = panel.openConfig()
+            })
         }
         toolWindow.setAdditionalGearActions(gearActions)
+    }
+
+    private fun autoAdvanceMenu(settings: SubwayCodersSettings) = DefaultActionGroup("Next Clip After", true).apply {
+        for (minutes in AUTO_ADVANCE_MINUTES) {
+            val label = when (minutes) {
+                0 -> "Never"
+                1 -> "1 Minute"
+                else -> "$minutes Minutes"
+            }
+            add(choice(label, { settings.autoAdvanceMinutes == minutes }) { settings.autoAdvanceMinutes = minutes })
+        }
+    }
+
+    private fun claudeMenu(project: Project, settings: SubwayCodersSettings) = DefaultActionGroup("Claude Code", true).apply {
+        val off = { !settings.claudeFocusEnabled }
+        val onlyWhileWorking = { settings.claudeFocusEnabled && settings.claudeModeEnabled }
+        val hideWhenNeeded = { settings.claudeFocusEnabled && !settings.claudeModeEnabled }
+        add(choice("Off", off) { setClaudeEvents(project, false) })
+        add(choice("Hide Players When Claude Needs Me", hideWhenNeeded) {
+            settings.claudeModeEnabled = false
+            setClaudeEvents(project, true)
+        })
+        add(choice("Show Players Only While Claude Works", onlyWhileWorking) {
+            settings.claudeModeEnabled = true
+            setClaudeEvents(project, true)
+        })
+        addSeparator()
+        // The other two choices leave nothing to decide here.
+        add(toggle("Reopen After Replying", { settings.claudeReopenEnabled }, enabled = hideWhenNeeded) {
+            settings.claudeReopenEnabled = it
+        })
+    }
+
+    private fun setClaudeEvents(project: Project, enabled: Boolean) {
+        val settings = SubwayCodersSettings.instance
+        if (settings.claudeFocusEnabled == enabled) return
+        settings.claudeFocusEnabled = enabled
+        ApplicationManager.getApplication().executeOnPooledThread {
+            ClaudeHookInstaller.sync(enabled)
+            if (enabled && ClaudeNotifyServer.instance.ensureStarted() == null) notifyPortBusy(project)
+        }
+    }
+
+    /** One of several options in a submenu; picking the selected one again keeps it selected. */
+    private fun choice(text: String, isSelected: () -> Boolean, select: () -> Unit) = toggle(text, isSelected) { select() }
+
+    private fun toggle(
+        text: String,
+        isSelected: () -> Boolean,
+        enabled: () -> Boolean = { true },
+        setSelected: (Boolean) -> Unit,
+    ) = object : ToggleAction(text) {
+        override fun isSelected(e: AnActionEvent): Boolean = isSelected()
+        override fun setSelected(e: AnActionEvent, state: Boolean) = setSelected(state)
+        override fun update(e: AnActionEvent) {
+            super.update(e)
+            e.presentation.isEnabled = enabled()
+        }
+        override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
     }
 
     private fun notifyPortBusy(project: Project) {
