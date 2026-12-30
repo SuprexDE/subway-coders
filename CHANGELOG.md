@@ -10,6 +10,9 @@
   the Terminal. The shortcut can be changed under Settings > Keymap.
 - **Random start** — clips from a category start at a random position instead of always at the beginning.
   Pasted links still start at the beginning. Can be turned off in the gear menu.
+- **Next clip after** — the gear menu can switch to another clip of the category after 1, 5, 10 or 30 minutes.
+  Only the time a player is visible counts. Off by default.
+- Clips that no longer exist or may not be embedded are skipped automatically.
 
 ### Fixed
 

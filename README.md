@@ -19,7 +19,8 @@ parkour, ...), or paste your own YouTube or video link. There's also a Doomscrol
 loads YouTube Shorts.
 
 Alt+Shift+K hides all players at once and brings them back (Settings > Keymap to change it). Clips
-start at a random position; you can turn that off in the gear menu.
+start at a random position; you can turn that off in the gear menu,
+or have the next clip start on its own after a few minutes there.
 
 If you use Claude Code, the videos get hidden and the terminal is focused when Claude needs an
 answer. You can turn that off in the gear menu.

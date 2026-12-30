@@ -27,6 +27,8 @@ class SubwayCodersSettings : PersistentStateComponent<SubwayCodersSettings.State
         var claudeReopenEnabled: Boolean = true
 
         var randomStartEnabled: Boolean = true
+
+        var autoAdvanceMinutes: Int = 0
     }
 
     private var state = State()
@@ -53,6 +55,13 @@ class SubwayCodersSettings : PersistentStateComponent<SubwayCodersSettings.State
         get() = state.randomStartEnabled
         set(value) {
             state.randomStartEnabled = value
+        }
+
+    /** Minutes of visible playback after which the next clip starts; 0 means never. */
+    var autoAdvanceMinutes: Int
+        get() = state.autoAdvanceMinutes
+        set(value) {
+            state.autoAdvanceMinutes = value
         }
 
     fun configFor(windowId: String, defaultCategory: String): WindowConfig =

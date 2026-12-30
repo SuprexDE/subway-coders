@@ -46,6 +46,7 @@ class SubwayCodersPanel(
     private val controller = PlayerController(config)
     private var lastVisible = true
     private val watchKey = "${project.locationHash}/$windowId"
+    private val advanceAlarm = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
     private val fadeAlarm = Alarm(Alarm.ThreadToUse.SWING_THREAD, this)
 
     private var actionToolbar: ActionToolbar? = null
@@ -74,6 +75,7 @@ class SubwayCodersPanel(
             controller.reload()
             lastVisible = toolWindow()?.isVisible == true
             WatchTimeTracker.instance.setWatching(watchKey, lastVisible)
+            scheduleAdvance()
         } else {
             add(controller.component, BorderLayout.CENTER)
         }
@@ -105,6 +107,13 @@ class SubwayCodersPanel(
         fadeAlarm.cancelAllRequests()
         controller.fade(true, FADE_MS)
         ClaudeFocus.forget(project, windowId)
+    }
+
+    private fun scheduleAdvance() {
+        advanceAlarm.addRequest({
+            if (lastVisible) controller.advanceAfter(ADVANCE_TICK_MS.toLong())
+            scheduleAdvance()
+        }, ADVANCE_TICK_MS)
     }
 
     fun hideAnimated(banner: String) {
@@ -324,5 +333,6 @@ class SubwayCodersPanel(
         private const val TOOLBAR_PLACE = "SubwayCodersToolbar"
         private const val FADE_MS = 350
         private const val BANNER_MS = 1200
+        private const val ADVANCE_TICK_MS = 5_000
     }
 }

@@ -8,13 +8,24 @@ internal object PlayerHtml {
     // Short clips play from the start; the last tenth is left out so a clip doesn't end right away.
     private const val RANDOM_START = "function randomStart(d){ return isFinite(d) && d > 60 ? Math.random() * d * 0.9 : 0; }"
 
-    private const val VIDEO_RANDOM_START = """<script>$RANDOM_START
-        document.querySelector('video').addEventListener('loadedmetadata', function(){
-            this.currentTime = randomStart(this.duration); }, {once: true});</script>"""
+    // PlayerController defines onClipFailed once the page has loaded, which can be after the error.
+    private const val REPORT_FAILURE = """function clipFailed(clip){
+            window.failedClip = clip;
+            if (window.onClipFailed) window.onClipFailed(clip);
+        }"""
+
+    // 3 and 4: the file can't be decoded, or is missing or not a video. Network errors are left alone.
+    private fun videoScript(randomStart: Boolean) = """<script>$RANDOM_START $REPORT_FAILURE
+        var v = document.querySelector('video');
+        v.addEventListener('error', function(){
+            if (v.error && v.error.code >= 3) clipFailed(v.getAttribute('src')); });
+        if ($randomStart) v.addEventListener('loadedmetadata', function(){
+            v.currentTime = randomStart(v.duration); }, {once: true});</script>"""
 
     // The duration is only known once the player is ready, so the embed is then loaded again with a start time.
-    private const val EMBED_RANDOM_START = """<script>$RANDOM_START
-        var done = false;
+    // 2, 100, 101 and 150: the video doesn't exist, is private or may not be embedded.
+    private fun embedScript(videoId: String, randomStart: Boolean) = """<script>$RANDOM_START $REPORT_FAILURE
+        var done = !$randomStart;
         function restart(e){
             var p = e.target, d = p.getDuration();
             if (done || !d) return;
@@ -24,7 +35,9 @@ internal object PlayerHtml {
             if (start) document.getElementById('player').src += '&start=' + start;
         }
         function onYouTubeIframeAPIReady(){
-            new YT.Player('player', {events: {onReady: restart, onStateChange: restart}});
+            new YT.Player('player', {events: {onReady: restart, onStateChange: restart, onError: function(e){
+                if ([2, 100, 101, 150].indexOf(e.data) >= 0) clipFailed('$videoId');
+            }}});
         }</script><script src="https://www.youtube.com/iframe_api"></script>"""
 
     fun videoPage(src: String, randomStart: Boolean): String =
@@ -32,7 +45,7 @@ internal object PlayerHtml {
             <!DOCTYPE html><html><head><meta charset="utf-8">
             <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
             video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}</style></head>
-            <body><video src="${escapeAttr(src)}" autoplay loop muted controls playsinline></video>${if (randomStart) VIDEO_RANDOM_START else ""}</body></html>
+            <body><video src="${escapeAttr(src)}" autoplay loop muted controls playsinline></video>${videoScript(randomStart)}</body></html>
         """.trimIndent()
 
     fun emptyPage(): String =
@@ -53,7 +66,7 @@ internal object PlayerHtml {
         iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head>
         <body><iframe id="player" src="${buildEmbedUrl(videoId, muted, origin)}"
         referrerpolicy="strict-origin-when-cross-origin"
-        allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe>${if (randomStart) EMBED_RANDOM_START else ""}</body></html>
+        allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe>${embedScript(videoId, randomStart)}</body></html>
         """.trimIndent()
 
     private const val REMOVE_BANNER = "var old = document.getElementById('sc-banner'); if (old) old.remove();"

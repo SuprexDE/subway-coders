@@ -69,12 +69,30 @@ class SubwayCodersToolWindowFactory : ToolWindowFactory, DumbAware {
             }
             override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
         }
+        val autoAdvance = DefaultActionGroup("Next Clip After", true).apply {
+            for (minutes in AUTO_ADVANCE_MINUTES) {
+                val label = when (minutes) {
+                    0 -> "Never"
+                    1 -> "1 Minute"
+                    else -> "$minutes Minutes"
+                }
+                add(object : ToggleAction(label) {
+                    override fun isSelected(e: AnActionEvent): Boolean =
+                        SubwayCodersSettings.instance.autoAdvanceMinutes == minutes
+                    override fun setSelected(e: AnActionEvent, state: Boolean) {
+                        SubwayCodersSettings.instance.autoAdvanceMinutes = minutes
+                    }
+                    override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
+                })
+            }
+        }
         val editConfig = object : AnAction("Edit Config…", "Edit categories and clips", AllIcons.General.Settings) {
             override fun actionPerformed(e: AnActionEvent) = panel.openConfig()
         }
         val gearActions = DefaultActionGroup().apply {
             add(toggleControls)
             add(toggleRandomStart)
+            add(autoAdvance)
             add(toggleClaudeFocus)
             add(toggleClaudeReopen)
             addSeparator()
@@ -96,6 +114,8 @@ class SubwayCodersToolWindowFactory : ToolWindowFactory, DumbAware {
     }
 
     companion object {
+        private val AUTO_ADVANCE_MINUTES = listOf(0, 1, 5, 10, 30)
+
         private const val NOTIFICATION_GROUP = "Subway Coders"
 
         private val DEFAULT_CATEGORY = mapOf(
