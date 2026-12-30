@@ -38,6 +38,12 @@ object ClaudeFocus {
         project.getUserData(HIDDEN_BY_CLAUDE)?.remove(windowId)
     }
 
+    /** Returns the players hidden by Claude Code events and forgets them, so the next prompt won't reopen them. */
+    fun takeHidden(project: Project): Set<String> {
+        val hidden = project.getUserData(HIDDEN_BY_CLAUDE) ?: return emptySet()
+        return hidden.toSet().also { hidden.clear() }
+    }
+
     private fun collapse(project: Project, banner: String) {
         val twm = ToolWindowManager.getInstance(project)
         val hidden = hiddenSet(project)

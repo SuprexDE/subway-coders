@@ -27,9 +27,9 @@ class EmbedServer : Disposable {
             server = this
         }
 
-    fun pageUrl(videoId: String, muted: Boolean): String {
+    fun pageUrl(videoId: String, muted: Boolean, randomStart: Boolean): String {
         val port = ensureStarted().address.port
-        return "http://127.0.0.1:$port/embed?v=$videoId&mute=${if (muted) 1 else 0}"
+        return "http://127.0.0.1:$port/embed?v=$videoId&mute=${if (muted) 1 else 0}&random=${if (randomStart) 1 else 0}"
     }
 
     private fun handleEmbed(exchange: HttpExchange) {
@@ -41,7 +41,8 @@ class EmbedServer : Disposable {
                 return
             }
             val origin = "http://127.0.0.1:${exchange.localAddress.port}"
-            val body = PlayerHtml.embedPage(id, params["mute"] != "0", origin).toByteArray(StandardCharsets.UTF_8)
+            val body = PlayerHtml.embedPage(id, params["mute"] != "0", origin, params["random"] == "1")
+                .toByteArray(StandardCharsets.UTF_8)
             exchange.responseHeaders.add("Content-Type", "text/html; charset=utf-8")
             exchange.sendResponseHeaders(200, body.size.toLong())
             exchange.responseBody.use { it.write(body) }

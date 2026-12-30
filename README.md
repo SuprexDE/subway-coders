@@ -18,6 +18,9 @@ There's a player on each edge of the IDE. Pick a category (Subway Surfers, Templ
 parkour, ...), or paste your own YouTube or video link. There's also a Doomscroll mode that just
 loads YouTube Shorts.
 
+Alt+Shift+K hides all players at once and brings them back (Settings > Keymap to change it). Clips
+start at a random position; you can turn that off in the gear menu.
+
 If you use Claude Code, the videos get hidden and the terminal is focused when Claude needs an
 answer. You can turn that off in the gear menu.
 

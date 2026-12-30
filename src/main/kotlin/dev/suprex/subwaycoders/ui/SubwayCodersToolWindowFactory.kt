@@ -62,11 +62,19 @@ class SubwayCodersToolWindowFactory : ToolWindowFactory, DumbAware {
             }
             override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
         }
+        val toggleRandomStart = object : ToggleAction("Start Clips at a Random Position") {
+            override fun isSelected(e: AnActionEvent): Boolean = SubwayCodersSettings.instance.randomStartEnabled
+            override fun setSelected(e: AnActionEvent, state: Boolean) {
+                SubwayCodersSettings.instance.randomStartEnabled = state
+            }
+            override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
+        }
         val editConfig = object : AnAction("Edit Config…", "Edit categories and clips", AllIcons.General.Settings) {
             override fun actionPerformed(e: AnActionEvent) = panel.openConfig()
         }
         val gearActions = DefaultActionGroup().apply {
             add(toggleControls)
+            add(toggleRandomStart)
             add(toggleClaudeFocus)
             add(toggleClaudeReopen)
             addSeparator()
@@ -96,6 +104,8 @@ class SubwayCodersToolWindowFactory : ToolWindowFactory, DumbAware {
             "Subway Coders (Top)" to "Temple Run",
             "Subway Coders (Bottom)" to "Minecraft Story",
         )
+
+        const val FALLBACK_WINDOW_ID = "Subway Coders (Right)"
 
         val WINDOW_IDS: Set<String> = DEFAULT_CATEGORY.keys
     }

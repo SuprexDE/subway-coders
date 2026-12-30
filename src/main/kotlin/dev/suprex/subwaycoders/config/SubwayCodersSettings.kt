@@ -25,6 +25,8 @@ class SubwayCodersSettings : PersistentStateComponent<SubwayCodersSettings.State
         var claudeFocusEnabled: Boolean = true
 
         var claudeReopenEnabled: Boolean = true
+
+        var randomStartEnabled: Boolean = true
     }
 
     private var state = State()
@@ -45,6 +47,12 @@ class SubwayCodersSettings : PersistentStateComponent<SubwayCodersSettings.State
         get() = state.claudeReopenEnabled
         set(value) {
             state.claudeReopenEnabled = value
+        }
+
+    var randomStartEnabled: Boolean
+        get() = state.randomStartEnabled
+        set(value) {
+            state.randomStartEnabled = value
         }
 
     fun configFor(windowId: String, defaultCategory: String): WindowConfig =

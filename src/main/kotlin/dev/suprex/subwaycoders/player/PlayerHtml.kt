@@ -5,12 +5,34 @@ import dev.suprex.subwaycoders.youtube.buildEmbedUrl
 
 internal object PlayerHtml {
 
-    fun videoPage(src: String): String =
+    // Short clips play from the start; the last tenth is left out so a clip doesn't end right away.
+    private const val RANDOM_START = "function randomStart(d){ return isFinite(d) && d > 60 ? Math.random() * d * 0.9 : 0; }"
+
+    private const val VIDEO_RANDOM_START = """<script>$RANDOM_START
+        document.querySelector('video').addEventListener('loadedmetadata', function(){
+            this.currentTime = randomStart(this.duration); }, {once: true});</script>"""
+
+    // The duration is only known once the player is ready, so the embed is then loaded again with a start time.
+    private const val EMBED_RANDOM_START = """<script>$RANDOM_START
+        var done = false;
+        function restart(e){
+            var p = e.target, d = p.getDuration();
+            if (done || !d) return;
+            done = true;
+            if (p.getVideoData && p.getVideoData().isLive) return;
+            var start = Math.floor(randomStart(d));
+            if (start) document.getElementById('player').src += '&start=' + start;
+        }
+        function onYouTubeIframeAPIReady(){
+            new YT.Player('player', {events: {onReady: restart, onStateChange: restart}});
+        }</script><script src="https://www.youtube.com/iframe_api"></script>"""
+
+    fun videoPage(src: String, randomStart: Boolean): String =
         """
             <!DOCTYPE html><html><head><meta charset="utf-8">
             <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
             video{position:fixed;inset:0;width:100%;height:100%;object-fit:cover}</style></head>
-            <body><video src="${escapeAttr(src)}" autoplay loop muted controls playsinline></video></body></html>
+            <body><video src="${escapeAttr(src)}" autoplay loop muted controls playsinline></video>${if (randomStart) VIDEO_RANDOM_START else ""}</body></html>
         """.trimIndent()
 
     fun emptyPage(): String =
@@ -24,14 +46,14 @@ internal object PlayerHtml {
     private fun escapeAttr(s: String): String =
         s.replace("&", "&amp;").replace("\"", "&quot;").replace("<", "&lt;").replace(">", "&gt;")
 
-    fun embedPage(videoId: String, muted: Boolean, origin: String): String =
+    fun embedPage(videoId: String, muted: Boolean, origin: String, randomStart: Boolean): String =
         """
         <!DOCTYPE html><html><head><meta charset="utf-8">
         <style>html,body{margin:0;height:100%;background:#000;overflow:hidden}
         iframe{position:fixed;inset:0;width:100%;height:100%;border:0}</style></head>
-        <body><iframe src="${buildEmbedUrl(videoId, muted, origin)}"
+        <body><iframe id="player" src="${buildEmbedUrl(videoId, muted, origin)}"
         referrerpolicy="strict-origin-when-cross-origin"
-        allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe></body></html>
+        allow="autoplay; fullscreen; encrypted-media" allowfullscreen></iframe>${if (randomStart) EMBED_RANDOM_START else ""}</body></html>
         """.trimIndent()
 
     private const val REMOVE_BANNER = "var old = document.getElementById('sc-banner'); if (old) old.remove();"

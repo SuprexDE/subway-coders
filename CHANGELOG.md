@@ -2,6 +2,14 @@
 
 ## [Unreleased]
 
+### Added
+
+- **Boss key** — `Alt+Shift+K` hides all players at once and brings the same ones back, also while typing in
+  the Terminal. The shortcut can be
+  changed under Settings > Keymap.
+- **Random start** — clips from a category start at a random position instead of always at the beginning.
+  Pasted links still start at the beginning. Can be turned off in the gear menu.
+
 ### Fixed
 
 - Watch time was lost when a player was hidden, and time the computer spent asleep was counted.

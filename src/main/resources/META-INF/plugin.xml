@@ -8,6 +8,7 @@
       <ul>
         <li>Four independent players, one per screen edge</li>
         <li>Config-driven categories; YouTube links or direct video URLs</li>
+        <li><b>Boss key</b> (Alt+Shift+K) hides all players and brings them back</li>
         <li><b>Doomscroll mode</b> for the YouTube Shorts feed</li>
         <li>Pauses when hidden; fades out and focuses the Terminal while Claude Code waits for you,
           and comes back when you reply</li>
@@ -17,6 +18,7 @@
 
     <depends>com.intellij.modules.platform</depends>
     <depends>com.intellij.modules.jcef</depends>
+    <depends optional="true" config-file="subway-coders-terminal.xml">org.jetbrains.plugins.terminal</depends>
 
     <extensions defaultExtensionNs="com.intellij">
         <toolWindow id="Subway Coders (Left)" anchor="left" icon="/icons/subway-coder-left.svg"
@@ -33,4 +35,12 @@
         <statusBarWidgetFactory id="SubwayCodersWatchTime"
                                 implementation="dev.suprex.subwaycoders.stats.WatchTimeWidgetFactory"/>
     </extensions>
+
+    <actions>
+        <action id="SubwayCoders.TogglePlayers" class="dev.suprex.subwaycoders.ui.TogglePlayersAction"
+                text="Subway Coders: Hide or Show Players"
+                description="Hide all Subway Coders players, or bring them back">
+            <keyboard-shortcut keymap="$default" first-keystroke="alt shift K"/>
+        </action>
+    </actions>
 </idea-plugin>

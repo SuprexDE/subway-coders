@@ -43,8 +43,10 @@ class PlayerController(
             return
         }
         val id = extractVideoId(clip)
-        if (id != null) b.loadURL(EmbedServer.instance.pageUrl(id, muted = true))
-        else b.loadHTML(PlayerHtml.videoPage(clip))
+        // A pasted link is something the user picked to watch, so that one starts at the beginning.
+        val randomStart = config.customUrl.isBlank() && SubwayCodersSettings.instance.randomStartEnabled
+        if (id != null) b.loadURL(EmbedServer.instance.pageUrl(id, muted = true, randomStart))
+        else b.loadHTML(PlayerHtml.videoPage(clip, randomStart))
     }
 
     fun reloadIfThemeFlipped() {
