@@ -31,7 +31,9 @@ Search for "Subway Coders" in Settings > Plugins > Marketplace, or get it
 
 ## Your own clips
 
-Gear menu > Edit Config opens `categories.json`. Add your links, save, hit Shuffle.
+Category menu > Add Clip to Category saves a link to an existing or new category.
+
+To edit everything by hand, gear menu > Edit Config opens `categories.json`. Add your links, save, hit Shuffle.
 
 ```json
 {

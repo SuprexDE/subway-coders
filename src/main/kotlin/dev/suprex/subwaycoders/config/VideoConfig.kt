@@ -1,8 +1,13 @@
 package dev.suprex.subwaycoders.config
 
 import com.fasterxml.jackson.core.JsonProcessingException
+import com.fasterxml.jackson.core.util.DefaultIndenter
+import com.fasterxml.jackson.core.util.DefaultPrettyPrinter
+import com.fasterxml.jackson.core.util.Separators
 import com.fasterxml.jackson.databind.JsonNode
 import com.fasterxml.jackson.databind.ObjectMapper
+import com.fasterxml.jackson.databind.node.ArrayNode
+import com.fasterxml.jackson.databind.node.ObjectNode
 import com.intellij.notification.Notification
 import com.intellij.notification.NotificationGroupManager
 import com.intellij.notification.NotificationType
@@ -11,13 +16,18 @@ import com.intellij.openapi.application.ApplicationManager
 import com.intellij.openapi.application.PathManager
 import com.intellij.openapi.components.Service
 import com.intellij.openapi.components.service
+import com.intellij.openapi.command.WriteCommandAction
 import com.intellij.openapi.diagnostic.logger
+import com.intellij.openapi.fileEditor.FileDocumentManager
+import com.intellij.openapi.project.Project
 import com.intellij.openapi.util.io.FileUtil
 import com.intellij.openapi.util.text.StringUtil
+import com.intellij.openapi.vfs.LocalFileSystem
 import com.intellij.openapi.vfs.VirtualFileManager
 import com.intellij.openapi.vfs.newvfs.BulkFileListener
 import com.intellij.openapi.vfs.newvfs.events.VFileEvent
 import com.intellij.util.messages.Topic
+import dev.suprex.subwaycoders.youtube.extractVideoId
 import java.nio.file.Files
 import java.nio.file.Path
 
@@ -122,6 +132,38 @@ class VideoConfigService : Disposable {
         }.onFailure { log.warn("Could not write default Subway Coders config", it) }
     }
 
+    /**
+     * Adds [clip] to [category] in the user's config, creating the category if needed.
+     * Goes through the document, so unsaved edits in an open editor are kept. Throws if the config is invalid.
+     */
+    fun addClip(project: Project, category: String, clip: String) {
+        ensureUserFile()
+        val file = checkNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(configFile)) { "$configFile not found." }
+        val documents = FileDocumentManager.getInstance()
+        val document = checkNotNull(documents.getDocument(file)) { "$configFile can't be edited." }
+        val updated = withClip(document.text, category, clip)
+        WriteCommandAction.writeCommandAction(project).withName("Add Clip").run<RuntimeException> {
+            if (updated != null) document.setText(updated)
+            documents.saveDocument(document)
+        }
+        reload()
+    }
+
+    /** Returns null if the category already has the clip. */
+    private fun withClip(json: String, category: String, clip: String): String? {
+        parse(json)
+        val root = mapper.readTree(json) as ObjectNode
+        val categories = root.get("categories") as ArrayNode
+        val target = categories.firstOrNull { it.path("name").asText() == category } as? ObjectNode
+            ?: categories.addObject().put("name", category)
+        val clips = target.get("clips") as? ArrayNode ?: target.putArray("clips")
+        if (clips.any { sameClip(it.asText(), clip) }) return null
+        clips.add(clip)
+        return mapper.writer(PRINTER).writeValueAsString(root) + "\n"
+    }
+
+    private fun sameClip(a: String, b: String) = a == b || extractVideoId(a).let { it != null && it == extractVideoId(b) }
+
     private fun readConfigJson(): String =
         if (Files.exists(configFile)) Files.readString(configFile) else bundledJson().orEmpty()
 
@@ -144,6 +186,14 @@ class VideoConfigService : Disposable {
         javaClass.getResourceAsStream("/config/default-categories.json")?.use { it.readBytes().decodeToString() }
 
     companion object {
+        private val INDENTER = DefaultIndenter("  ", "\n")
+        private val PRINTER = DefaultPrettyPrinter()
+            .withSeparators(Separators.createDefaultInstance().withObjectFieldValueSpacing(Separators.Spacing.AFTER))
+            .apply {
+                indentArraysWith(INDENTER)
+                indentObjectsWith(INDENTER)
+            }
+
         val instance: VideoConfigService get() = service()
     }
 }

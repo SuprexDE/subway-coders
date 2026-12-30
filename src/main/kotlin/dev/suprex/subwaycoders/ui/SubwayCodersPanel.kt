@@ -173,6 +173,24 @@ class SubwayCodersPanel(
         actionToolbar?.updateActionsAsync()
     }
 
+    private fun addClip() {
+        val dialog = AddClipDialog(project, categoryNames(), config.categoryName, config.customUrl)
+        if (!dialog.showAndGet()) return
+        val clip = dialog.url
+        val category = dialog.category
+        try {
+            VideoConfigService.instance.addClip(project, category, clip)
+        } catch (e: Exception) {
+            Messages.showErrorDialog(project, "categories.json could not be changed:\n${e.message}", "Add Clip")
+            return
+        }
+        config.categoryName = category
+        config.customUrl = ""
+        config.doomscrollEnabled = false
+        controller.play(clip)
+        actionToolbar?.updateActionsAsync()
+    }
+
     private fun clearCustomUrl() {
         config.customUrl = ""
         config.doomscrollEnabled = false
@@ -237,6 +255,9 @@ class SubwayCodersPanel(
                 addSeparator()
                 add(object : AnAction("Paste video URL…", null, AllIcons.Actions.MenuPaste) {
                     override fun actionPerformed(e: AnActionEvent) = promptForUrl()
+                })
+                add(object : AnAction("Add Clip to Category…", null, AllIcons.General.Add) {
+                    override fun actionPerformed(e: AnActionEvent) = addClip()
                 })
                 if (hasCustomUrl()) {
                     add(object : AnAction("Clear custom URL", null, AllIcons.Actions.Cancel) {

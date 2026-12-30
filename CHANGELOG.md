@@ -4,9 +4,10 @@
 
 ### Added
 
+- **Add clip** — **Add Clip to Category…** in the category menu saves a link to an existing or new category,
+  without editing `categories.json` by hand.
 - **Boss key** — `Alt+Shift+K` hides all players at once and brings the same ones back, also while typing in
-  the Terminal. The shortcut can be
-  changed under Settings > Keymap.
+  the Terminal. The shortcut can be changed under Settings > Keymap.
 - **Random start** — clips from a category start at a random position instead of always at the beginning.
   Pasted links still start at the beginning. Can be turned off in the gear menu.
 

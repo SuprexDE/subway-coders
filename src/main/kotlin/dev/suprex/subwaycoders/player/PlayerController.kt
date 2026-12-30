@@ -37,11 +37,17 @@ class PlayerController(
             return
         }
         val clip = pickClip()
-        currentClip = clip
-        if (clip == null) {
-            b.loadHTML(PlayerHtml.emptyPage())
+        if (clip != null) {
+            play(clip)
             return
         }
+        currentClip = null
+        b.loadHTML(PlayerHtml.emptyPage())
+    }
+
+    fun play(clip: String) {
+        val b = browser ?: return
+        currentClip = clip
         val id = extractVideoId(clip)
         // A pasted link is something the user picked to watch, so that one starts at the beginning.
         val randomStart = config.customUrl.isBlank() && SubwayCodersSettings.instance.randomStartEnabled
