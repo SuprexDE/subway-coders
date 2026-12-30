@@ -135,32 +135,31 @@ class VideoConfigService : Disposable {
     /**
      * Adds [clip] to [category] in the user's config, creating the category if needed.
      * Goes through the document, so unsaved edits in an open editor are kept. Throws if the config is invalid.
+     * Returns the clip as it is in the config, which can be another link to the same video if it was already there.
      */
-    fun addClip(project: Project, category: String, clip: String) {
+    fun addClip(project: Project, category: String, clip: String): String {
         ensureUserFile()
         val file = checkNotNull(LocalFileSystem.getInstance().refreshAndFindFileByNioFile(configFile)) { "$configFile not found." }
         // Pick up changes made outside the IDE, which would otherwise conflict with this edit.
         file.refresh(false, false)
         val documents = FileDocumentManager.getInstance()
         val document = checkNotNull(documents.getDocument(file)) { "$configFile can't be edited." }
-        val updated = withClip(document.text, category, clip)
+        val existing = parse(document.text).categories.firstOrNull { it.name == category }?.clips?.firstOrNull { sameClip(it, clip) }
+        val updated = if (existing == null) withClip(document.text, category, clip) else null
         WriteCommandAction.writeCommandAction(project).withName("Add Clip").run<RuntimeException> {
             if (updated != null) document.setText(updated)
             documents.saveDocument(document)
         }
         reload()
+        return existing ?: clip
     }
 
-    /** Returns null if the category already has the clip. */
-    private fun withClip(json: String, category: String, clip: String): String? {
-        parse(json)
+    private fun withClip(json: String, category: String, clip: String): String {
         val root = mapper.readTree(json) as ObjectNode
         val categories = root.get("categories") as ArrayNode
         val target = categories.firstOrNull { it.path("name").asText() == category } as? ObjectNode
             ?: categories.addObject().put("name", category)
-        val clips = target.get("clips") as? ArrayNode ?: target.putArray("clips")
-        if (clips.any { sameClip(it.asText(), clip) }) return null
-        clips.add(clip)
+        (target.get("clips") as? ArrayNode ?: target.putArray("clips")).add(clip)
         return mapper.writer(PRINTER).writeValueAsString(root) + "\n"
     }
 

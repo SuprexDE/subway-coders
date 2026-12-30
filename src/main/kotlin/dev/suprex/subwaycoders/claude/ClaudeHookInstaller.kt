@@ -19,6 +19,7 @@ object ClaudeHookInstaller {
         "Stop" to "stop",
         "UserPromptSubmit" to "prompt",
         "PostToolUse" to "working",
+        "PostToolUseFailure" to "working",
     )
 
     fun sync(enabled: Boolean) = if (enabled) install() else uninstall()

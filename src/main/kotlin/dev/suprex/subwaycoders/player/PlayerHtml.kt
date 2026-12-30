@@ -14,7 +14,7 @@ internal object PlayerHtml {
             if (window.onClipFailed) window.onClipFailed(clip);
         }"""
 
-    // 3 and 4: the file can't be decoded, or is missing or not a video. Network errors are left alone.
+    // 3 and 4: the file can't be decoded, or is missing, not a video, or unreachable.
     private fun videoScript(randomStart: Boolean) = """<script>$RANDOM_START $REPORT_FAILURE
         var v = document.querySelector('video');
         v.addEventListener('error', function(){
@@ -34,8 +34,13 @@ internal object PlayerHtml {
             var start = Math.floor(randomStart(d));
             if (start) document.getElementById('player').src += '&start=' + start;
         }
+        // A pause is lost while the embed is still loading, so playback that starts anyway is stopped here.
+        function stateChanged(e){
+            if (window.scPaused && e.data === YT.PlayerState.PLAYING) e.target.pauseVideo();
+            restart(e);
+        }
         function onYouTubeIframeAPIReady(){
-            new YT.Player('player', {events: {onReady: restart, onStateChange: restart, onError: function(e){
+            new YT.Player('player', {events: {onReady: restart, onStateChange: stateChanged, onError: function(e){
                 if ([2, 100, 101, 150].indexOf(e.data) >= 0) clipFailed('$videoId');
             }}});
         }</script><script src="https://www.youtube.com/iframe_api"></script>"""
@@ -52,7 +57,7 @@ internal object PlayerHtml {
         messagePage("No clips in this category", "Add a link to the list to get started.", editConfig = true)
 
     fun nothingPlayablePage(): String =
-        messagePage("No clip can be played", "The videos in this category are gone or can't be embedded.", editConfig = true)
+        messagePage("No clip can be played", "The videos may be gone or not embeddable, or you are offline. Next Clip tries again.", editConfig = true)
 
     fun customUrlFailedPage(): String =
         messagePage("This video can't be played here", "Open in Browser above may still work.", editConfig = false)
@@ -110,6 +115,7 @@ internal object PlayerHtml {
         val method = if (pause) "pause" else "play"
         val command = if (pause) "pauseVideo" else "playVideo"
         return """
+            window.scPaused = $pause;
             document.querySelectorAll('video').forEach(function(v){ try{ v.$method(); }catch(e){} });
             document.querySelectorAll('iframe').forEach(function(fr){
                 try{ fr.contentWindow.postMessage(

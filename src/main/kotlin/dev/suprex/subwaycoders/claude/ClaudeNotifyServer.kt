@@ -47,8 +47,10 @@ class ClaudeNotifyServer : Disposable {
             val body = runCatching { mapper.readTree(exchange.requestBody) }.getOrNull()
             val cwd = body?.path("cwd")?.textValue()
             val session = body?.path("session_id")?.textValue()
+            val toolStartedAt = System.currentTimeMillis() - (body?.path("duration_ms")?.asLong() ?: 0)
             exchange.sendResponseHeaders(204, -1)
-            ApplicationManager.getApplication().invokeLater({ ClaudeFocus.onEvent(type, cwd, session) }, ModalityState.any())
+            ApplicationManager.getApplication()
+                .invokeLater({ ClaudeFocus.onEvent(type, cwd, session.orEmpty(), toolStartedAt) }, ModalityState.any())
         } catch (t: Throwable) {
             log.warn("Failed to handle Claude event", t)
         } finally {

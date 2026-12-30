@@ -16,28 +16,38 @@ object ClaudeFocus {
 
     private const val TERMINAL_ID = "Terminal"
 
-    /** The Claude Code session that asked for something and hasn't continued since. */
-    private val WAITING_SESSION = Key.create<String>("SubwayCoders.waitingSession")
+    /** Claude Code sessions that asked for something and haven't continued since, with the time they asked. */
+    private val WAITING_SESSIONS = Key.create<MutableMap<String, Long>>("SubwayCoders.waitingSessions")
 
-    fun onEvent(type: String, cwd: String?, session: String?) {
+    /** [toolStartedAt] is only meaningful for "working", which is sent after a tool. */
+    fun onEvent(type: String, cwd: String?, session: String, toolStartedAt: Long) {
         if (!SubwayCodersSettings.instance.claudeFocusEnabled) return
         val project = resolveProject(cwd) ?: run {
             log.info("Claude event '$type' ignored: no matching open project for cwd=$cwd")
             return
         }
         if (project.isDisposed) return
+        val waiting = project.getUserData(WAITING_SESSIONS)
+            ?: HashMap<String, Long>().also { project.putUserData(WAITING_SESSIONS, it) }
         when (type) {
             "notification" -> {
                 collapse(project, "Claude needs you")
-                project.putUserData(WAITING_SESSION, session.orEmpty())
+                waiting[session] = System.currentTimeMillis()
             }
             "stop" -> {
                 collapse(project, "Claude is done")
-                project.putUserData(WAITING_SESSION, null)
+                waiting -= session
             }
-            "prompt" -> expand(project, newPrompt = true)
-            // Sent after every tool. Only the first one after a question matters: Claude got its answer.
-            "working" -> if (project.getUserData(WAITING_SESSION) == session.orEmpty()) expand(project, newPrompt = false)
+            "prompt" -> {
+                waiting -= session
+                expand(project, newPrompt = true)
+            }
+            // A tool that started after the question means Claude got its answer. One that ran alongside doesn't.
+            "working" -> {
+                if (toolStartedAt < (waiting[session] ?: return)) return
+                waiting -= session
+                expand(project, newPrompt = false)
+            }
         }
     }
 
@@ -50,7 +60,6 @@ object ClaudeFocus {
     }
 
     private fun expand(project: Project, newPrompt: Boolean) {
-        project.putUserData(WAITING_SESSION, null)
         val settings = SubwayCodersSettings.instance
         val players = PlayerVisibility.of(project)
         var ids = players.takeHiddenByClaude()

@@ -76,6 +76,7 @@ class SubwayCodersPanel(
             controller.reload()
             lastVisible = toolWindow()?.isVisible == true
             WatchTimeTracker.instance.setWatching(watchKey, lastVisible)
+            if (lastVisible) PlayerVisibility.of(project).onShown(windowId) else controller.setPlaybackPaused(true)
             scheduleAdvance()
         } else {
             add(controller.component, BorderLayout.CENTER)
@@ -186,10 +187,9 @@ class SubwayCodersPanel(
     private fun addClip() {
         val dialog = AddClipDialog(project, categoryNames(), config.categoryName, config.customUrl)
         if (!dialog.showAndGet()) return
-        val clip = dialog.url
         val category = dialog.category
-        try {
-            VideoConfigService.instance.addClip(project, category, clip)
+        val clip = try {
+            VideoConfigService.instance.addClip(project, category, dialog.url)
         } catch (e: Exception) {
             Messages.showErrorDialog(project, "categories.json could not be changed.\n${VideoConfigService.instance.describe(e)}", "Add Clip")
             return

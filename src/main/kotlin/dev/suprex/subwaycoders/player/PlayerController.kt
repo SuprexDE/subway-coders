@@ -34,6 +34,9 @@ class PlayerController(
     private val failedClips = HashSet<String>()
     private var disposed = false
 
+    @Volatile
+    private var paused = false
+
     val supported: Boolean get() = browser != null
 
     val component: JComponent = browser?.component ?: unsupportedLabel()
@@ -131,6 +134,8 @@ class PlayerController(
                         frame.url,
                         0,
                     )
+                    // Pages start playing on their own, also when they were loaded while the player is hidden.
+                    if (paused) browser.executeJavaScript(PlayerHtml.pauseScript(true), frame.url, 0)
                 }
             },
             b.cefBrowser,
@@ -144,7 +149,10 @@ class PlayerController(
         if (config.doomscrollEnabled) reload()
     }
 
-    fun setPlaybackPaused(pause: Boolean) = runScript(PlayerHtml.pauseScript(pause))
+    fun setPlaybackPaused(pause: Boolean) {
+        paused = pause
+        runScript(PlayerHtml.pauseScript(pause))
+    }
 
     fun fade(visible: Boolean, durationMs: Int) = runScript(PlayerHtml.fadeScript(visible, durationMs))
 

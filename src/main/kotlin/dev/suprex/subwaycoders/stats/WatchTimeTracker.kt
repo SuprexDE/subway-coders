@@ -2,6 +2,7 @@ package dev.suprex.subwaycoders.stats
 
 import com.intellij.openapi.Disposable
 import com.intellij.openapi.application.ApplicationManager
+import com.intellij.openapi.application.ModalityState
 import com.intellij.openapi.components.PersistentStateComponent
 import com.intellij.openapi.components.RoamingType
 import com.intellij.openapi.components.Service
@@ -90,12 +91,13 @@ class WatchTimeTracker : PersistentStateComponent<WatchTimeTracker.StatsState>, 
         since = System.currentTimeMillis()
     }
 
+    // Also ticks while a dialog is open; otherwise that time would look like sleep.
     private fun tick() {
         ticker.addRequest({
             flush()
             notifyChanged()
             tick()
-        }, TICK_MS)
+        }, TICK_MS, ModalityState.any())
     }
 
     private fun notifyChanged() =
