@@ -19,6 +19,7 @@ class TogglePlayersAction : DumbAwareAction() {
         // Taken in both cases, so that Claude Code does not reopen players hidden with the boss key.
         val hiddenByClaude = ClaudeFocus.takeHidden(project)
         if (visible.isNotEmpty()) {
+            project.putUserData(HIDING, true)
             project.putUserData(HIDDEN, visible.map { it.id }.toSet())
             visible.forEach { it.hide() }
             return
@@ -36,7 +37,13 @@ class TogglePlayersAction : DumbAwareAction() {
     private fun hiddenPlayers(project: Project): Set<String> =
         project.getUserData(HIDDEN) ?: setOf(SubwayCodersToolWindowFactory.FALLBACK_WINDOW_ID)
 
-    private companion object {
-        val HIDDEN = Key.create<Set<String>>("SubwayCoders.hiddenByBossKey")
+    companion object {
+        private val HIDDEN = Key.create<Set<String>>("SubwayCoders.hiddenByBossKey")
+        private val HIDING = Key.create<Boolean>("SubwayCoders.bossKeyActive")
+
+        /** True from hiding the players with the boss key until any player is opened again. */
+        fun isHiding(project: Project): Boolean = project.getUserData(HIDING) == true
+
+        fun playerShown(project: Project) = project.putUserData(HIDING, null)
     }
 }

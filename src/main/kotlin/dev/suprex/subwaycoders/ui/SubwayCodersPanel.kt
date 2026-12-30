@@ -107,6 +107,7 @@ class SubwayCodersPanel(
         fadeAlarm.cancelAllRequests()
         controller.fade(true, FADE_MS)
         ClaudeFocus.forget(project, windowId)
+        TogglePlayersAction.playerShown(project)
     }
 
     private fun scheduleAdvance() {

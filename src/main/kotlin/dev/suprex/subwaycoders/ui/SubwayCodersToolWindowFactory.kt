@@ -58,6 +58,18 @@ class SubwayCodersToolWindowFactory : ToolWindowFactory, DumbAware {
             }
             override fun update(e: AnActionEvent) {
                 super.update(e)
+                // Claude mode always reopens the players.
+                e.presentation.isEnabled = SubwayCodersSettings.instance.run { claudeFocusEnabled && !claudeModeEnabled }
+            }
+            override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
+        }
+        val toggleClaudeMode = object : ToggleAction("Show Players Only While Claude Works") {
+            override fun isSelected(e: AnActionEvent): Boolean = SubwayCodersSettings.instance.claudeModeEnabled
+            override fun setSelected(e: AnActionEvent, state: Boolean) {
+                SubwayCodersSettings.instance.claudeModeEnabled = state
+            }
+            override fun update(e: AnActionEvent) {
+                super.update(e)
                 e.presentation.isEnabled = SubwayCodersSettings.instance.claudeFocusEnabled
             }
             override fun getActionUpdateThread(): ActionUpdateThread = ActionUpdateThread.EDT
@@ -95,6 +107,7 @@ class SubwayCodersToolWindowFactory : ToolWindowFactory, DumbAware {
             add(autoAdvance)
             add(toggleClaudeFocus)
             add(toggleClaudeReopen)
+            add(toggleClaudeMode)
             addSeparator()
             add(editConfig)
         }

@@ -24,6 +24,7 @@ or have the next clip start on its own after a few minutes there.
 
 If you use Claude Code, the videos get hidden and the terminal is focused when Claude needs an
 answer. You can turn that off in the gear menu.
+There you can also have the players open only while Claude is working.
 
 ## Install
 

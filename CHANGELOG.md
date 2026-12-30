@@ -10,12 +10,15 @@
   the Terminal. The shortcut can be changed under Settings > Keymap.
 - **Random start** — clips from a category start at a random position instead of always at the beginning.
   Pasted links still start at the beginning. Can be turned off in the gear menu.
+- **Claude mode** — **Show Players Only While Claude Works** in the gear menu opens the players on every prompt
+  and closes them when Claude is done or needs an answer. Off by default.
 - **Next clip after** — the gear menu can switch to another clip of the category after 1, 5, 10 or 30 minutes.
   Only the time a player is visible counts. Off by default.
 - Clips that no longer exist or may not be embedded are skipped automatically.
 
 ### Fixed
 
+- Players hidden by a permission prompt now come back once Claude continues, not only after your next prompt.
 - Watch time was lost when a player was hidden, and time the computer spent asleep was counted.
 - Claude Code events no longer pull the focus into the Terminal when no player is open.
 - A mistake in `categories.json` no longer empties the players and resets their category. The last valid

@@ -11,6 +11,7 @@ import com.intellij.openapi.wm.ToolWindowType
 import dev.suprex.subwaycoders.config.SubwayCodersSettings
 import dev.suprex.subwaycoders.ui.SubwayCodersPanel
 import dev.suprex.subwaycoders.ui.SubwayCodersToolWindowFactory
+import dev.suprex.subwaycoders.ui.TogglePlayersAction
 
 object ClaudeFocus {
 
@@ -20,7 +21,10 @@ object ClaudeFocus {
 
     private val HIDDEN_BY_CLAUDE = Key.create<MutableSet<String>>("SubwayCoders.hiddenByClaude")
 
-    fun onEvent(type: String, cwd: String?) {
+    /** The Claude Code session that asked for something and hasn't continued since. */
+    private val WAITING_SESSION = Key.create<String>("SubwayCoders.waitingSession")
+
+    fun onEvent(type: String, cwd: String?, session: String?) {
         if (!SubwayCodersSettings.instance.claudeFocusEnabled) return
         val project = resolveProject(cwd) ?: run {
             log.info("Claude event '$type' ignored: no matching open project for cwd=$cwd")
@@ -28,9 +32,17 @@ object ClaudeFocus {
         }
         if (project.isDisposed) return
         when (type) {
-            "notification" -> collapse(project, "Claude needs you")
-            "stop" -> collapse(project, "Claude is done")
-            "prompt" -> expand(project)
+            "notification" -> {
+                collapse(project, "Claude needs you")
+                project.putUserData(WAITING_SESSION, session.orEmpty())
+            }
+            "stop" -> {
+                collapse(project, "Claude is done")
+                project.putUserData(WAITING_SESSION, null)
+            }
+            "prompt" -> expand(project, newPrompt = true)
+            // Sent after every tool. Only the first one after a question matters: Claude got its answer.
+            "working" -> if (project.getUserData(WAITING_SESSION) == session.orEmpty()) expand(project, newPrompt = false)
         }
     }
 
@@ -40,6 +52,7 @@ object ClaudeFocus {
 
     /** Returns the players hidden by Claude Code events and forgets them, so the next prompt won't reopen them. */
     fun takeHidden(project: Project): Set<String> {
+        project.putUserData(WAITING_SESSION, null)
         val hidden = project.getUserData(HIDDEN_BY_CLAUDE) ?: return emptySet()
         return hidden.toSet().also { hidden.clear() }
     }
@@ -47,23 +60,29 @@ object ClaudeFocus {
     private fun collapse(project: Project, banner: String) {
         val twm = ToolWindowManager.getInstance(project)
         val hidden = hiddenSet(project)
-        var hidAny = false
-        for (id in SubwayCodersToolWindowFactory.WINDOW_IDS) {
-            val window = twm.getToolWindow(id)?.takeIf { it.isVisible } ?: continue
-            hidden += id
-            hidAny = true
+        val visible = SubwayCodersToolWindowFactory.WINDOW_IDS
+            .mapNotNull { id -> twm.getToolWindow(id)?.takeIf { it.isVisible } }
+        // Without a visible player there is nothing to snap back from, so leave the focus alone.
+        if (visible.isEmpty()) return
+        SubwayCodersSettings.instance.claudeModePlayers = visible.mapTo(ArrayList()) { it.id }
+        for (window in visible) {
+            hidden += window.id
             panelOf(window)?.hideAnimated(banner) ?: window.hide()
         }
-        // Without a visible player there is nothing to snap back from, so leave the focus alone.
-        if (hidAny) twm.getToolWindow(TERMINAL_ID)?.activate(null)
+        twm.getToolWindow(TERMINAL_ID)?.activate(null)
     }
 
-    private fun expand(project: Project) {
-        val hidden = project.getUserData(HIDDEN_BY_CLAUDE) ?: return
-        val ids = hidden.toList()
-        hidden.clear()
-        if (!SubwayCodersSettings.instance.claudeReopenEnabled) return
+    private fun expand(project: Project, newPrompt: Boolean) {
+        val settings = SubwayCodersSettings.instance
+        val claudeMode = settings.claudeModeEnabled
+        var ids = takeHidden(project)
+        if (!claudeMode && !settings.claudeReopenEnabled) return
         val twm = ToolWindowManager.getInstance(project)
+        if (claudeMode && newPrompt && ids.isEmpty()) {
+            val anyVisible = SubwayCodersToolWindowFactory.WINDOW_IDS.any { twm.getToolWindow(it)?.isVisible == true }
+            if (anyVisible || TogglePlayersAction.isHiding(project)) return
+            ids = settings.claudeModePlayers.toSet().ifEmpty { setOf(SubwayCodersToolWindowFactory.FALLBACK_WINDOW_ID) }
+        }
         val terminal = twm.getToolWindow(TERMINAL_ID)
         for (id in ids) {
             val window = twm.getToolWindow(id) ?: continue
